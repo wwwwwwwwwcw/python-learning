@@ -1,0 +1,1765 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob: https://*.fbcontent.cn https://*.aliyuncs.com https://storage.googleapis.com; media-src 'self' data: blob: https://*.fbcontent.cn https://*.aliyuncs.com https://storage.googleapis.com;">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Python 海龟绘图 turtle 入门</title>
+<script type="application/json" id="fx-resource-config" data-fx-resource-runtime="2">{"chatId":"D181084DEB816A2FF3603FA12733459D","env":"online","onlineUrl":"https://musk-online.fbcontent.cn/pub-musk-ai-studio/workflow/file/document/XgBFzF5e3f53FyboMBcp9h.html","resourceId":"FEF32EF7BA8C2FBB2E02C3BE300CA186"}</script><script async src="https://www.feixianglaoshi.com/resource-runtime/v2.js" data-fx-resource-runtime="2"></script></head>
+<body>
+<div id="cw-loading" style="display:flex;align-items:center;justify-content:center;height:100vh;font-family:system-ui;font-size:18px;color:#999;">加载课件中...</div>
+
+<template class="page-shared">
+<script>
+window.TurtleSim = function (canvas, LW, LH) {
+  var dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = LW * dpr; canvas.height = LH * dpr;
+  canvas.style.width = LW + 'px'; canvas.style.height = LH + 'px';
+  var g = canvas.getContext('2d');
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  var st = { x: 0, y: 0, h: 0, pen: true, color: '#0d9488', w: 3 };
+  var segs = [], queue = [], cur = null, raf = null, cb = null;
+
+  function PX(v) { return LW / 2 + v; }
+  function PY(v) { return LH / 2 - v; }
+
+  function drawTurtle() {
+    var x = PX(st.x), y = PY(st.y);
+    g.save(); g.translate(x, y); g.rotate(-st.h * Math.PI / 180);
+    g.beginPath(); g.moveTo(9, 0); g.lineTo(-7, -6); g.lineTo(-3.5, 0); g.lineTo(-7, 6);
+    g.closePath(); g.fillStyle = '#115e59'; g.fill();
+    g.strokeStyle = '#ffffff'; g.lineWidth = 1.6; g.stroke(); g.restore();
+  }
+
+  function redraw() {
+    g.clearRect(0, 0, LW, LH);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    for (var i = 0; i < segs.length; i++) {
+      var s = segs[i];
+      g.beginPath(); g.moveTo(PX(s.x1), PY(s.y1)); g.lineTo(PX(s.x2), PY(s.y2));
+      g.strokeStyle = s.c; g.lineWidth = s.w; g.stroke();
+    }
+    drawTurtle();
+  }
+
+  function apply(c) {
+    var t = c.t, a = c.a, r, nx, ny, k, ang, cx, cy, a0;
+    if (t === 'fd' || t === 'bk') {
+      var sgn = (t === 'fd') ? 1 : -1;
+      r = st.h * Math.PI / 180;
+      nx = st.x + Math.cos(r) * a * sgn; ny = st.y + Math.sin(r) * a * sgn;
+      if (st.pen) segs.push({ x1: st.x, y1: st.y, x2: nx, y2: ny, c: st.color, w: st.w });
+      st.x = nx; st.y = ny;
+    } else if (t === 'goto') {
+      if (st.pen) segs.push({ x1: st.x, y1: st.y, x2: c.x, y2: c.y, c: st.color, w: st.w });
+      st.x = c.x; st.y = c.y;
+    } else if (t === 'lt') { st.h += a; }
+    else if (t === 'rt') { st.h -= a; }
+    else if (t === 'seth') { st.h = a; }
+    else if (t === 'pu') { st.pen = false; }
+    else if (t === 'pd') { st.pen = true; }
+    else if (t === 'color') { st.color = a; }
+    else if (t === 'width') { st.w = a; }
+    else if (t === 'circle') {
+      r = st.h * Math.PI / 180;
+      cx = st.x + Math.cos(r + Math.PI / 2) * a;
+      cy = st.y + Math.sin(r + Math.PI / 2) * a;
+      a0 = r - Math.PI / 2;
+      for (k = 1; k <= 48; k++) {
+        ang = a0 + (Math.PI * 2 / 48) * k;
+        nx = cx + Math.cos(ang) * a; ny = cy + Math.sin(ang) * a;
+        if (st.pen) segs.push({ x1: st.x, y1: st.y, x2: nx, y2: ny, c: st.color, w: st.w });
+        st.x = nx; st.y = ny;
+      }
+    }
+  }
+
+  function begin() {
+    if (!queue.length) return null;
+    var c = queue.shift(), r, dx, dy, k, ang, cx, cy, a0;
+    if (c.t === 'fd' || c.t === 'bk' || c.t === 'goto') {
+      if (c.t === 'goto') { dx = c.x - st.x; dy = c.y - st.y; }
+      else {
+        r = st.h * Math.PI / 180;
+        var sgn = (c.t === 'fd') ? 1 : -1;
+        dx = Math.cos(r) * c.a * sgn; dy = Math.sin(r) * c.a * sgn;
+      }
+      return { sx: st.x, sy: st.y, ex: st.x + dx, ey: st.y + dy,
+               total: Math.sqrt(dx * dx + dy * dy), done: 0,
+               pen: st.pen, color: st.color, w: st.w };
+    }
+    if (c.t === 'circle') {
+      r = st.h * Math.PI / 180;
+      cx = st.x + Math.cos(r + Math.PI / 2) * c.a;
+      cy = st.y + Math.sin(r + Math.PI / 2) * c.a;
+      a0 = r - Math.PI / 2;
+      var pts = [];
+      for (k = 1; k <= 36; k++) {
+        ang = a0 + (Math.PI * 2 / 36) * k;
+        pts.push({ t: 'goto', x: cx + Math.cos(ang) * c.a, y: cy + Math.sin(ang) * c.a });
+      }
+      queue = pts.concat(queue);
+      return null;
+    }
+    apply(c);
+    return null;
+  }
+
+  function tick() {
+    raf = null;
+    var guard = 0;
+    while (guard++ < 500) {
+      if (cur === null) {
+        cur = begin();
+        if (cur === null) { if (!queue.length) break; else continue; }
+      }
+      var per = 7;
+      var k = cur.total < 0.01 ? 1 : Math.min(1, (cur.done + per) / cur.total);
+      var nx = cur.sx + (cur.ex - cur.sx) * k;
+      var ny = cur.sy + (cur.ey - cur.sy) * k;
+      if (cur.pen && cur.done < cur.total) {
+        segs.push({ x1: st.x, y1: st.y, x2: nx, y2: ny, c: cur.color, w: cur.w });
+      }
+      st.x = nx; st.y = ny; cur.done = k * cur.total;
+      if (k >= 1) cur = null;
+      break;
+    }
+    redraw();
+    if (cur !== null || queue.length) { raf = requestAnimationFrame(tick); }
+    else if (cb) { var f = cb; cb = null; f(); }
+  }
+
+  function start() { if (!raf) raf = requestAnimationFrame(tick); }
+
+  return {
+    reset: function () {
+      if (raf) cancelAnimationFrame(raf);
+      raf = null; queue = []; cur = null; cb = null; segs = [];
+      st = { x: 0, y: 0, h: 0, pen: true, color: '#0d9488', w: 3 };
+      redraw();
+    },
+    play: function (ops, done) { queue = queue.concat(ops); cb = done || null; start(); },
+    run: function (ops, done) { this.reset(); queue = ops.slice(); cb = done || null; start(); },
+    exec: function (ops) { for (var i = 0; i < ops.length; i++) apply(ops[i]); redraw(); },
+    set: function (k, v) { st[k] = v; redraw(); },
+    get: function () { return { x: st.x, y: st.y, h: st.h, pen: st.pen }; }
+  };
+};
+
+window.hlCode = function (src) {
+  var s = String(src).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  s = s.replace(/(#[^\n]*)/g, '<i class="cm">$1</i>');
+  s = s.replace(/\b(import|as|for|in|range|def|return|if|else)\b/g, '<i class="kw">$1</i>');
+  s = s.replace(/\b(forward|backward|left|right|penup|pendown|pencolor|pensize|speed|goto|circle|setheading|home|done)\b/g, '<i class="fn">$1</i>');
+  s = s.replace(/\b(turtle)\b/g, '<i class="ob">$1</i>');
+  return s;
+};
+</script>
+<script>
+/* 直接显示：不做分步动画，不添加提示按钮与点击遮罩 */
+(function(){
+  function show(){
+    document.body.style.opacity = 1;
+    var els = document.querySelectorAll('.rv');
+    for (var i = 0; i < els.length; i++) els[i].classList.add('on');
+  }
+  window.__revealFinish = show;
+  window.__revealNext = function(){ return false; };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', show);
+  else show();
+  setTimeout(show, 60);
+})();
+</script>
+</template>
+<template class="page-data" data-id="1" data-name="封面">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+       background:radial-gradient(circle at 76% 32%, #11525a 0%, #0b2f38 46%, #07202a 100%);color:#eafaf7;}
+  .wrap{min-height:100%;display:flex;flex-direction:column;}
+  .cover{flex:1;padding:0 56px;display:flex;align-items:center;gap:16px;}
+  .lt{flex:1;}
+  .chip{display:inline-block;padding:6px 14px;border:1px solid rgba(94,234,212,.45);border-radius:999px;
+        font-size:13px;letter-spacing:2px;color:#5eead4;}
+  h1{font-size:54px;line-height:1.14;margin:18px 0 14px;font-weight:800;letter-spacing:1px;}
+  h1 em{font-style:normal;color:#5eead4;}
+  .lead{font-size:17px;color:#a7cdd0;line-height:1.75;max-width:432px;margin:0;}
+  .keys{margin-top:24px;display:flex;gap:10px;flex-wrap:wrap;}
+  .k{background:rgba(94,234,212,.1);border:1px solid rgba(94,234,212,.26);border-radius:8px;
+     padding:7px 13px;font-size:14px;color:#c8f2ea;}
+  .rt{width:350px;display:flex;align-items:center;justify-content:center;}
+  .rt img{max-width:100%;max-height:392px;object-fit:contain;filter:drop-shadow(0 20px 34px rgba(0,0,0,.4));}
+  .foot{padding:0 56px 22px;display:flex;justify-content:space-between;font-size:13px;color:#6f9aa0;letter-spacing:.5px;}
+</style>
+<div class="wrap">
+  <div class="cover">
+    <div class="lt">
+      <span class="chip">PYTHON 语言程序设计</span>
+      <h1>海龟绘图<br><em>turtle</em> 入门</h1>
+      <p class="lead">用一行行代码指挥屏幕上的海龟前进、转向、落笔，把数学里的角度与循环，变成看得见的图形。</p>
+      <div class="keys"><span class="k">坐标系与方向</span><span class="k">基础命令</span><span class="k">画笔控制</span><span class="k">循环绘图</span></div>
+    </div>
+    <div class="rt"><img src="https://musk-online.fbcontent.cn/pub-musk-ai-studio/workflow/file/picture/QZSn4VDHARmSXyjCaTpazg.png" alt="海龟"></div>
+  </div>
+  <div class="foot"><span>大学 / 职校 · Python 入门</span><span>互动课件 · 共 14 页</span></div>
+</div>
+
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="2" data-name="学习目标">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg{min-height:100%;padding:20px 36px 18px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:12px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:4px 10px;border-radius:6px;}
+  h2{margin:8px 0 3px;font-size:25px;letter-spacing:.3px;}
+  .sub{margin:0;color:#5c7f83;font-size:13.5px;}
+  .goals{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:12px;}
+  .goal{background:#fff;border:1px solid #dcebe9;border-radius:10px;padding:9px 11px;}
+  .goal b{color:#9fd6ce;font-size:15px;font-weight:800;font-family:Consolas,monospace;letter-spacing:1px;}
+  .goal h3{margin:2px 0 4px;font-size:13.5px;color:#0f6b66;}
+  .goal p{margin:0;font-size:11.5px;line-height:1.6;color:#5c7f83;}
+  .road{display:flex;gap:6px;margin-top:11px;}
+  .r{flex:1;background:#fff;border:1px solid #dcebe9;border-radius:9px;padding:7px 6px;text-align:center;}
+  .r span{display:inline-flex;width:20px;height:20px;border-radius:50%;background:#0d9488;color:#fff;
+          font-size:11px;align-items:center;justify-content:center;font-weight:700;}
+  .r p{margin:5px 0 0;font-size:11.5px;color:#2c5a5f;font-weight:600;}
+  .bar{margin-top:auto;background:#0f3d44;color:#bfe9e2;border-radius:10px;padding:9px 15px;
+       font-size:12.5px;display:flex;gap:16px;align-items:center;flex-wrap:wrap;}
+  .bar b{color:#5eead4;}
+  .bar code{font-family:Consolas,monospace;color:#fbbf24;background:rgba(251,191,36,.12);padding:1px 5px;border-radius:4px;}
+</style>
+<div class="pg">
+  <div><span class="tag">学习目标</span>
+    <h2>这节课，你将亲手画出自己的第一个图形</h2>
+    <p class="sub">不背语法，先建立"代码即指令"的直觉：写一行，海龟动一步。全部从 <b style="color:#0d9488">import turtle</b> 这一行开始。</p>
+  </div>
+  <div class="goals">
+    <div class="goal"><b>01</b><h3>会写第一行代码</h3><p>理解 import 的作用：先把海龟模块"搬进"程序，才能使用里面的绘图函数。</p></div>
+    <div class="goal"><b>02</b><h3>读懂舞台与坐标</h3><p>说清原点 (0,0) 在画布中心、y 轴向上，heading = 0° 时海龟面朝正右方。</p></div>
+    <div class="goal"><b>03</b><h3>分清相对与绝对</h3><p>forward 沿朝向前进、goto 直接跳到坐标点；不同的移动方式适用不同场景。</p></div>
+    <div class="goal"><b>04</b><h3>会用方向命令</h3><p>left / right 改变朝向而非位置，理解 heading 的加减规则与等价写法。</p></div>
+    <div class="goal"><b>05</b><h3>会控制画笔</h3><p>用 pensize、pencolor、penup / pendown 画出粗细分明、可断开的线条。</p></div>
+    <div class="goal"><b>06</b><h3>会写循环绘图</h3><p>用 for 循环配合外角 360/n，画出正多边形、星形，并完成小房子作品。</p></div>
+  </div>
+  <div class="road">
+    <div class="r"><span>1</span><p>import 导入</p></div>
+    <div class="r"><span>2</span><p>舞台与坐标</p></div>
+    <div class="r"><span>3</span><p>方向与转角</p></div>
+    <div class="r"><span>4</span><p>基础命令</p></div>
+    <div class="r"><span>5</span><p>画笔控制</p></div>
+    <div class="r"><span>6</span><p>循环图形</p></div>
+    <div class="r"><span>7</span><p>案例与练习</p></div>
+  </div>
+  <div class="bar"><span><b>本课主线</b>　导入 → 坐标 → 方向 → 命令 → 画笔 → 循环 → 作品</span><span>所有程序的第一行：<code>import turtle</code></span></div>
+</div>
+
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="3" data-name="第一行代码">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  html,body{overflow:hidden;}
+  .pg{height:100%;box-sizing:border-box;padding:16px 32px 14px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:11.5px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:3px 9px;border-radius:6px;}
+  h2{margin:7px 0 2px;font-size:23px;}
+  .sub{margin:0;color:#5c7f83;font-size:12.5px;}
+  .row{display:flex;gap:16px;margin-top:9px;flex:1;min-height:0;}
+  .lft{width:43%;display:flex;flex-direction:column;gap:6px;min-width:0;}
+  .tabs{display:flex;gap:6px;}
+  .tb{flex:1;border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:8px;padding:6px 4px;
+      font-size:11.5px;font-weight:700;cursor:pointer;font-family:Consolas,monospace;line-height:1.25;}
+  .tb.on{background:#0d9488;border-color:#0d9488;color:#fff;}
+  pre.code{margin:0;background:#0f2f38;color:#c9f2ec;border-radius:10px;padding:10px 13px;flex:1;min-height:0;
+    font-family:Consolas,"Courier New",monospace;font-size:12.5px;line-height:1.85;overflow:auto;}
+  pre.code i{font-style:normal;} pre.code .kw{color:#7dd3fc;} pre.code .fn{color:#5eead4;}
+  pre.code .ob{color:#fbbf24;} pre.code .cm{color:#6b8f95;}
+  .why{background:#fff;border:1px solid #dcebe9;border-left:4px solid #0d9488;border-radius:8px;padding:8px 11px;
+       font-size:11.5px;line-height:1.65;color:#2c5a5f;}
+  .why b{color:#0f6b66;}
+  .rgt{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;}
+  .card{background:#fff;border:1px solid #dcebe9;border-radius:8px;padding:6px 10px;}
+  .card h3{margin:0 0 2px;font-size:12px;color:#0f6b66;display:flex;align-items:center;gap:5px;}
+  .card h3 i{font-style:normal;font-family:Consolas,monospace;font-size:11px;background:#eaf7f5;
+             color:#0d9488;border-radius:4px;padding:1px 6px;font-weight:700;}
+  .card p{margin:0;font-size:11px;line-height:1.58;color:#5c7f83;}
+  .err{background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:6px 10px;margin-top:auto;}
+  .err h3{margin:0 0 3px;font-size:11.5px;color:#b45309;}
+  .err p{margin:0 0 2px;font-size:10.8px;line-height:1.5;color:#7c4a10;}
+  .err code{font-family:Consolas,monospace;background:#fde8c8;padding:0 3px;border-radius:3px;}
+</style>
+<div class="pg">
+  <div><span class="tag">01 导入</span><h2>第一行代码：import turtle</h2>
+    <p class="sub">Python 不会自带画图能力，先用 import 把 turtle 模块"搬"进来，之后才有绘图函数可用。</p>
+  </div>
+  <div class="row">
+    <div class="lft">
+      <div class="tabs" id="tb3"></div>
+      <pre class="code" id="c3"></pre>
+      <div class="why" id="w3"></div>
+    </div>
+    <div class="rgt">
+      <div class="card"><h3><i>import</i>先把模块搬进来</h3>
+        <p>turtle 是 Python 标准库里的"海龟绘图模块"，相当于一整套画图工具。import 就是把这套工具加载到当前程序，没有这一步，后面写 turtle 会直接报错。</p></div>
+      <div class="card"><h3><i>模块.函数(参数)</i>调用方式要说清楚</h3>
+        <p>turtle.forward(120) 中，turtle 是模块名，forward 是模块里的函数名，括号里的 120 是参数（前进的像素距离）。点号是"的"的意思：turtle 的 forward。</p></div>
+      <div class="card"><h3><i>done()</i>别让窗口一闪而过</h3>
+        <p>程序执行完会立刻退出，绘图窗口随之关闭。末尾加 turtle.done()（有些环境里也会用 mainloop()）可以让窗口停留，方便观察结果。</p></div>
+      <div class="card"><h3><i>大写小写</i>Python 严格区分</h3>
+        <p>函数名全部小写，括号必须是英文半角。写成 Forward、turtle.Forward 都会报 AttributeError；括号里的数字不要加引号，否则会被当成文字而不是像素。</p></div>
+      <div class="err"><h3>新手最常踩的三个坑</h3>
+        <p>① <code>NameError: name 'turtle' is not defined</code> —— 忘了写 import。</p>
+        <p>② <code>AttributeError: module 'turtle' has no ...</code> —— 函数名写错或大小写不对。</p>
+        <p>③ <code>TypeError: forward() missing ...</code> —— 忘了写距离参数。</p>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var V = [
+    { n: 'import turtle', code: 'import turtle\n\nturtle.forward(120)   # 前进 120 像素\nturtle.done()         # 保持窗口不关闭',
+      why: '<b>最标准的写法。</b>每次调用都要带上模块名 <b>turtle.</b>，好处是一眼能看出函数来自哪个模块；代码稍长，但可读性和可维护性最好。' },
+    { n: 'import turtle as t', code: 'import turtle as t\n\nt.forward(120)        # 用别名 t 调用\nt.done()',
+      why: '<b>起别名。</b>as 后面自定义简写，t 与 turtle 完全等价，程序的运行结果一模一样；在要反复调用时能少敲很多字母。' },
+    { n: 'from turtle import *', code: 'from turtle import *\n\nforward(120)          # 直接写函数名\ndone()',
+      why: '<b>全部导入。</b>星号表示把模块里的名字全部搬进当前命名空间，因此可以省略 turtle.；代价是名字来源不清晰，多个模块混用时容易冲突，工程中一般不推荐。' }
+  ];
+  var tb = document.getElementById('tb3'), c3 = document.getElementById('c3'), w3 = document.getElementById('w3');
+  V.forEach(function(v, i){
+    var b = document.createElement('button');
+    b.className = 'tb' + (i === 0 ? ' on' : '');
+    b.textContent = v.n;
+    b.onclick = function(){
+      tb.querySelectorAll('.tb').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      c3.innerHTML = hlCode(v.code);
+      w3.innerHTML = v.why;
+    };
+    tb.appendChild(b);
+  });
+  c3.innerHTML = hlCode(V[0].code);
+  w3.innerHTML = V[0].why;
+})();
+</script>
+
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="4" data-name="舞台与坐标">
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg{min-height:100%;padding:20px 36px 18px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:12px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:4px 10px;border-radius:6px;}
+  h2{margin:8px 0 3px;font-size:24px;}
+  .sub{margin:0;color:#5c7f83;font-size:13px;}
+  .row{display:flex;gap:16px;margin-top:10px;flex:1;min-height:0;}
+  .lft{width:47%;display:flex;flex-direction:column;gap:8px;min-width:0;}
+  .stage{position:relative;background:#fff;border:1px solid #dcebe9;border-radius:11px;padding:5px;}
+  .stage .lb{position:absolute;font-size:11px;color:#9db9bb;font-family:Consolas,monospace;pointer-events:none;}
+  .btns{display:flex;flex-wrap:wrap;gap:6px;}
+  .btn{border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:8px;padding:6px 10px;
+       font-size:11.5px;font-weight:600;cursor:pointer;font-family:Consolas,monospace;}
+  .btn:hover{background:#e8f7f5;}
+  .btn.pri{background:#0d9488;border-color:#0d9488;color:#fff;font-family:inherit;}
+  .btn.move{border-color:#8bc9c3;background:#f7fcfb;}
+  .btn.state{font-family:inherit;}
+  .read{background:#0f3d44;border-radius:8px;padding:7px 12px;display:flex;gap:14px;font-size:11.5px;color:#a9d5d0;flex-wrap:wrap;}
+  .read b{color:#5eead4;font-family:Consolas,monospace;font-size:13px;}
+  .rgt{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;}
+  .item{display:flex;gap:8px;background:#fff;border:1px solid #dcebe9;border-radius:8px;padding:7px 11px;}
+  .item b{flex:0 0 auto;font-size:11px;color:#0d9488;font-weight:700;background:#eaf7f5;border-radius:4px;
+          padding:1px 6px;height:16px;line-height:14px;font-family:Consolas,monospace;}
+  .item p{margin:0;font-size:11.5px;line-height:1.6;color:#5c7f83;}
+  .item p em{font-style:normal;color:#0f6b66;font-weight:700;}
+  table{border-collapse:collapse;font-size:11.5px;width:100%;background:#fff;border-radius:8px;overflow:hidden;}
+  th,td{padding:5px 8px;border-bottom:1px solid #eef6f5;text-align:left;}
+  th{background:#eaf7f5;color:#0f6b66;font-size:11px;}
+  td.c{font-family:Consolas,monospace;color:#0f6b66;font-weight:600;white-space:nowrap;}
+  td.g{color:#7b9a9d;}
+</style>
+<div class="pg">
+  <div><span class="tag">02 舞台</span><h2>海龟站在画布中心，每一步都写在坐标系里</h2>
+    <p class="sub">点下面的按钮，让海龟用 goto 跳到你指定坐标，观察它落在第几象限。</p>
+  </div>
+  <div class="row">
+    <div class="lft">
+      <div class="stage">
+        <canvas id="cv4" width="772" height="600" style="width:386px;height:300px;"></canvas>
+        <span class="lb" style="right:8px;top:46%;">x →</span>
+        <span class="lb" style="left:50%;top:4px;margin-left:5px;">↑ y</span>
+        <span class="lb" style="left:calc(50% + 6px);top:calc(50% + 4px);">(0,0)</span>
+      </div>
+      <div class="btns">
+        <button class="btn" data-p="120,80" tabindex="0">goto(120, 80)</button>
+        <button class="btn" data-p="-120,80" tabindex="0">goto(-120, 80)</button>
+        <button class="btn" data-p="120,-80" tabindex="0">goto(120, -80)</button>
+        <button class="btn" data-p="-120,-80" tabindex="0">goto(-120, -80)</button>
+        <button class="btn pri" data-p="0,0" tabindex="0">home()</button>
+      </div>
+      <div class="btns">
+        <button class="btn move" data-move="fd" tabindex="0">forward(40)</button>
+        <button class="btn move" data-move="bk" tabindex="0">backward(40)</button>
+        <button class="btn state" data-pen="up" tabindex="0">penup()</button>
+        <button class="btn state" data-pen="down" tabindex="0">pendown()</button>
+      </div>
+      <div class="read"><span>位置 <b id="p4">(120, -80)</b></span><span>朝向 <b id="h4">0°</b></span><span>画笔 <b id="pen4">落下</b></span></div>
+    </div>
+    <div class="rgt">
+      <div class="item"><b>原点</b><p>画布默认约 800×600 像素，<em>原点 (0,0) 在正中央</em>，也是海龟出生、第一次出现的位置。</p></div>
+      <div class="item"><b>轴向</b><p>x 轴<em>向右为正</em>、y 轴<em>向上为正</em>。屏幕像素的 y 本来是向下的，turtle 把它翻转过来，所以“向上”意味着 y 变大。</p></div>
+      <div class="item"><b>初始</b><p>位置 (0,0)，朝向正东（右），画笔已落下，颜色黑、粗细 1。此时直接 forward，海龟就沿 x 正方向前进。</p></div>
+      <div class="item"><b>两种移动</b><p><em>forward / backward</em> 沿“当前朝向”相对移动，不知道坐标也能画；<em>goto(x, y)</em> 是绝对移动，直接跳到指定点，与朝向无关。</p></div>
+      <div class="item"><b>抬笔</b><p>goto 默认会画线。只想换位置不画线时，先 <em>penup()</em>，跳完再 <em>pendown()</em>，这是组合多个图形的常用手法。</p></div>
+      <div class="item"><b>按钮</b><p>点击 <em>forward(40)</em> 或 <em>backward(40)</em>，海龟会沿当前朝向前进或后退 40；点击 <em>penup()</em> 后移动不留线，点击 <em>pendown()</em> 后恢复绘线。</p></div>
+      <table>
+        <tbody><tr><th>命令</th><th>作用</th></tr>
+        <tr><td class="c">goto(x, y)</td><td class="g">移动到绝对坐标点</td></tr>
+        <tr><td class="c">forward(40)&nbsp; backward(40)</td><td class="g">沿朝向前进或退回 40</td></tr>
+        <tr><td class="c">penup()&nbsp; pendown()</td><td class="g">抬笔或落笔</td></tr>
+        <tr><td class="c">home()</td><td class="g">回到原点并恢复朝东</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var T = TurtleSim(document.getElementById('cv4'), 386, 300);
+  var penDown = true;
+  function axes(){
+    T.reset();
+    T.exec([
+      { t:'color', a:'#cfe6e3' }, { t:'width', a:1.4 },
+      { t:'pu' }, { t:'goto', x:-186, y:0 }, { t:'pd' }, { t:'goto', x:186, y:0 },
+      { t:'pu' }, { t:'goto', x:0, y:-144 }, { t:'pd' }, { t:'goto', x:0, y:144 },
+      { t:'color', a:'#cfe6e3' }, { t:'width', a:1 },
+      { t:'pu' }, { t:'goto', x:60, y:-3 }, { t:'pd' }, { t:'goto', x:60, y:3 },
+      { t:'pu' }, { t:'goto', x:-60, y:-3 }, { t:'pd' }, { t:'goto', x:-60, y:3 },
+      { t:'pu' }, { t:'goto', x:-3, y:60 }, { t:'pd' }, { t:'goto', x:3, y:60 },
+      { t:'pu' }, { t:'goto', x:-3, y:-60 }, { t:'pd' }, { t:'goto', x:3, y:-60 },
+      { t:'pu' }, { t:'goto', x:0, y:0 }, { t:'seth', a:0 }, { t:'color', a:'#12393e' }, { t:'width', a:2 }
+    ]);
+    penDown = true;
+    document.getElementById('pen4').textContent = '落下';
+  }
+  function read(){
+    var s = T.get();
+    document.getElementById('p4').textContent = '(' + Math.round(s.x) + ', ' + Math.round(s.y) + ')';
+    document.getElementById('h4').textContent = Math.round(((s.h % 360) + 360) % 360) + '°';
+    document.getElementById('pen4').textContent = penDown ? '落下' : '抬起';
+  }
+  function run(cmds){ T.play(cmds, read); read(); }
+  document.querySelectorAll('[data-p]').forEach(function(b){
+    b.onclick = function(){
+      var xy = b.dataset.p.split(','), x = Number(xy[0]), y = Number(xy[1]);
+      // goto 在落笔状态下直接绘制路径；抬笔后才只移动不留线。
+      run([{ t:penDown ? 'pd' : 'pu' }, { t:'goto', x:x, y:y }]);
+      if(x === 0 && y === 0) T.set('h', 0);
+      read();
+      window.parent.postMessage({type:'saveState', state:{x:x,y:y,penDown:penDown}}, '*');
+    };
+  });
+  document.querySelectorAll('[data-move]').forEach(function(b){
+    b.onclick = function(){
+      var cmd = b.dataset.move === 'fd' ? 'fd' : 'bk';
+      run([{t:cmd,a:40}]);
+    };
+  });
+  document.querySelectorAll('[data-pen]').forEach(function(b){
+    b.onclick = function(){
+      penDown = b.dataset.pen === 'down';
+      run([{t:penDown ? 'pd' : 'pu'}]);
+    };
+  });
+  window.addEventListener('message', function(e){
+    if(e.data && e.data.type === 'restoreState' && e.data.state && typeof e.data.state.x === 'number'){
+      axes();
+      T.exec([{t:'pu'},{t:'goto',x:e.data.state.x,y:e.data.state.y}]);
+      if(e.data.state.penDown === false){ penDown = false; T.exec([{t:'pu'}]); }
+      read();
+    }
+  });
+  axes();
+  read();
+})();
+</script>
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+<style>
+  .pg{padding:14px 30px 12px!important;}
+  .row{margin-top:8px!important;gap:14px!important;}
+  h2{font-size:21px!important;margin:5px 0 2px!important;}
+  .sub{font-size:12px!important;}
+  .lft,.rgt{gap:5px!important;}
+  .rgt{gap:4px!important;}
+  .item{padding:4px 9px!important;}
+  .item p{font-size:11px!important;line-height:1.45!important;}
+  .item b{height:14px!important;line-height:12px!important;font-size:10px!important;}
+  .read{padding:4px 9px!important;font-size:11px!important;}
+  table{font-size:10.8px!important;}
+  th,td{padding:2px 6px!important;line-height:1.4!important;}
+  .btn{padding:5px 9px!important;font-size:11px!important;}
+</style>
+
+
+
+</template>
+<template class="page-data" data-id="5" data-name="方向与转角">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg{min-height:100%;padding:20px 36px 18px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:12px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:4px 10px;border-radius:6px;}
+  h2{margin:8px 0 3px;font-size:24px;}
+  .sub{margin:0;color:#5c7f83;font-size:13px;}
+  .row{display:flex;gap:18px;margin-top:9px;flex:1;min-height:0;}
+  .canvasbox{background:#fff;border:1px solid #dcebe9;border-radius:11px;padding:5px;}
+  .rgt{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0;}
+  .readout{background:#0f3d44;color:#d7f5f0;border-radius:9px;padding:9px 14px;display:flex;gap:16px;align-items:baseline;flex-wrap:wrap;}
+  .readout b{font-family:Consolas,monospace;font-size:24px;color:#5eead4;}
+  .readout span{font-size:12.5px;color:#a9d5d0;}
+  .btns{display:flex;flex-wrap:wrap;gap:7px;}
+  .btn{border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:8px;padding:6px 11px;
+       font-size:12.5px;font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+  .btn:hover{background:#e8f7f5;border-color:#7ec9c1;}
+  .btn.pri{background:#0d9488;border-color:#0d9488;color:#fff;}
+  .note{background:#fff;border:1px solid #dcebe9;border-left:4px solid #f59e0b;border-radius:8px;padding:8px 12px;
+        font-size:12px;line-height:1.65;color:#2c5a5f;}
+  .note b{color:#b45309;}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:7px;}
+  .mini{background:#fff;border:1px solid #dcebe9;border-radius:8px;padding:7px 11px;font-size:11.5px;line-height:1.55;color:#5c7f83;}
+  .mini b{display:inline-block;color:#0f6b66;font-size:12px;margin-right:5px;}
+  .mini code{font-family:Consolas,monospace;color:#0d9488;background:#eaf7f5;padding:0 3px;border-radius:3px;}
+  .tips{background:#eaf7f5;border-radius:8px;padding:7px 12px;font-size:11.5px;line-height:1.6;color:#2c5a5f;}
+  .tips b{color:#0f6b66;}
+</style>
+<div class="pg">
+  <div><span class="tag">03 方向</span><h2>left 与 right 改变的是"朝向"，不是位置</h2>
+    <p class="sub">点按钮转一转：位置一直在原点不动，只有箭头方向在变——这正是"转头"与"走路"的区别。</p>
+  </div>
+  <div class="row">
+    <div class="canvasbox"><canvas id="dial"></canvas></div>
+    <div class="rgt">
+      <div class="readout"><span>当前 heading</span><b id="hv">0°</b><span id="dv">正东（向右）</span></div>
+      <div class="btns">
+        <button class="btn" data-a="30">left(30)</button>
+        <button class="btn" data-a="45">left(45)</button>
+        <button class="btn" data-a="90">left(90)</button>
+        <button class="btn" data-a="135">left(135)</button>
+        <button class="btn" data-a="-90">right(90)</button>
+        <button class="btn" data-a="180">left(180)</button>
+        <button class="btn pri" id="rst">回到 0°</button>
+      </div>
+      <div class="note"><b>关键约定：</b>heading 以正右方为 0°，<b>逆时针</b>增大：0°东、90°北、180°西、270°南。所以 <b>left(a)</b> 让 heading 加 a，<b>right(a)</b> 让它减 a；画图时只需关心"转了多少度"，与坐标轴正负无关。</div>
+      <div class="grid2">
+        <div class="mini"><b>相对转角</b><code>left</code> / <code>right</code> 以当前朝向为基准，适合"前进—转弯—再前进"的连续绘制。</div>
+        <div class="mini"><b>绝对朝向</b><code>setheading(90)</code> 直接设定朝北，不管原来朝哪，适合固定方向对齐。</div>
+      </div>
+      <div class="tips"><b>等价写法：</b>right(90) 与 left(270)、setheading(-90) 效果完全相同；转满 360° 回到原朝向，所以 <code>left(360)</code> 看起来"什么都没发生"。</div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var cv = document.getElementById('dial');
+  var W = 316, H = 300, dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  var cx = W / 2, cy = H / 2 + 4, R = 108;
+  var hd = 0;
+  function names(h){
+    h = ((h % 360) + 360) % 360;
+    var map = {0:'正东 · 朝右', 45:'东北', 90:'正北 · 朝上', 135:'西北', 180:'正西 · 朝左', 225:'西南', 270:'正南 · 朝下', 315:'东南'};
+    return map[h] || '偏转 ' + h + '°';
+  }
+  function draw(){
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = '#eef7f5'; g.lineWidth = 1;
+    for (var i = 0; i <= W; i += 20) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, H); g.stroke(); }
+    for (var j = 0; j <= H; j += 20) { g.beginPath(); g.moveTo(0, j); g.lineTo(W, j); g.stroke(); }
+    g.strokeStyle = '#cbe7e3'; g.lineWidth = 2;
+    g.beginPath(); g.arc(cx, cy, R, 0, Math.PI * 2); g.stroke();
+    for (var d = 0; d < 360; d += 30) {
+      var rad = d * Math.PI / 180;
+      var x1 = cx + Math.cos(rad) * R, y1 = cy - Math.sin(rad) * R;
+      var x2 = cx + Math.cos(rad) * (R - 9), y2 = cy - Math.sin(rad) * (R - 9);
+      g.strokeStyle = d % 90 === 0 ? '#0d9488' : '#cfe6e3'; g.lineWidth = d % 90 === 0 ? 2.5 : 1.4;
+      g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+    }
+    g.font = 'bold 12px sans-serif'; g.fillStyle = '#7aa6a6'; g.textAlign = 'center';
+    g.fillText('0°', cx + R + 15, cy + 4); g.fillText('90°', cx, cy - R - 9);
+    g.fillText('180°', cx - R - 19, cy + 4); g.fillText('270°', cx, cy + R + 19);
+    g.textAlign = 'left';
+    var rad2 = hd * Math.PI / 180;
+    var px = cx + Math.cos(rad2) * (R - 24), py = cy - Math.sin(rad2) * (R - 24);
+    g.strokeStyle = '#0f766e'; g.lineWidth = 4; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(cx, cy); g.lineTo(px, py); g.stroke();
+    g.beginPath(); g.arc(cx, cy, 5, 0, 6.3); g.fillStyle = '#0f766e'; g.fill();
+    g.save(); g.translate(px, py); g.rotate(-rad2);
+    g.beginPath(); g.moveTo(11, 0); g.lineTo(-8, -7); g.lineTo(-4, 0); g.lineTo(-8, 7); g.closePath();
+    g.fillStyle = '#115e59'; g.fill(); g.strokeStyle = '#fff'; g.lineWidth = 1.8; g.stroke(); g.restore();
+  }
+  function upd(save){
+    var n = ((hd % 360) + 360) % 360;
+    document.getElementById('hv').textContent = n + '°';
+    document.getElementById('dv').textContent = names(hd);
+    draw();
+    if (save !== false) window.parent.postMessage({ type: 'saveState', state: { hd: hd } }, '*');
+  }
+  document.querySelectorAll('[data-a]').forEach(function(b){
+    b.onclick = function(){ hd += Number(b.dataset.a); upd(); };
+  });
+  document.getElementById('rst').onclick = function(){ hd = 0; upd(); };
+  window.addEventListener('message', function(e){
+    if (e.data && e.data.type === 'restoreState' && e.data.state && typeof e.data.state.hd === 'number') {
+      hd = e.data.state.hd; upd(false);
+    }
+  });
+  upd(false);
+})();
+</script>
+
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="6" data-name="画笔控制">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg{min-height:100%;padding:22px 36px 22px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:12px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:4px 10px;border-radius:6px;}
+  h2{margin:9px 0 0;font-size:26px;}
+  .row{display:flex;gap:18px;margin-top:12px;flex:1;}
+  .canvasbox{background:#fff;border:1px solid #dcebe9;border-radius:12px;padding:6px;}
+  .rgt{flex:1;display:flex;flex-direction:column;gap:9px;min-width:0;}
+  .lab{font-size:12px;color:#7b9a9d;font-weight:700;letter-spacing:1px;}
+  .swatches{display:flex;gap:7px;}
+  .sw{width:30px;height:30px;border-radius:8px;border:2px solid transparent;cursor:pointer;}
+  .sw.on{border-color:#0f3d44;box-shadow:0 0 0 2px #fff inset;}
+  .btns{display:flex;flex-wrap:wrap;gap:7px;}
+  .btn{border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:9px;padding:7px 12px;
+       font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;transition:.15s;}
+  .btn:hover{background:#e8f7f5;border-color:#7ec9c1;}
+  .btn.on{background:#0d9488;border-color:#0d9488;color:#fff;}
+  .state{display:flex;gap:10px;font-size:13px;}
+  .pill{background:#0f3d44;color:#bfe9e2;border-radius:7px;padding:6px 12px;font-family:Consolas,monospace;}
+  .pill b{color:#5eead4;}
+  pre.code{margin:0;background:#0f2f38;color:#c9f2ec;border-radius:10px;padding:10px 13px;
+    font-family:Consolas,monospace;font-size:12.5px;line-height:1.8;overflow:auto;max-height:130px;}
+  pre.code i{font-style:normal;} pre.code .kw{color:#7dd3fc;} pre.code .fn{color:#5eead4;} pre.code .ob{color:#fbbf24;}
+</style>
+<div class="pg">
+  <div><span class="tag">04 画笔</span><h2>抬笔移开，落笔再画——线条粗细与颜色都由你定</h2></div>
+  <div class="row">
+    <div class="canvasbox"><canvas id="cv6" width="680" height="592" style="width: 340px; height: 296px;"></canvas></div>
+    <div class="rgt">
+      <div><div class="lab">pencolor 画笔颜色</div>
+        <div class="swatches" id="sws"><button type="button" aria-label="pencolor green" class="sw on" style="background: green; padding: 0px;"></button><button type="button" aria-label="pencolor blue" class="sw" style="background: blue; padding: 0px;"></button><button type="button" aria-label="pencolor orange" class="sw" style="background: orange; padding: 0px;"></button><button type="button" aria-label="pencolor red" class="sw" style="background: red; padding: 0px;"></button><button type="button" aria-label="pencolor black" class="sw" style="background: black; padding: 0px;"></button></div>
+      </div>
+      <div><div class="lab">pensize 画笔粗细</div>
+        <div class="btns" id="ws">
+          <button class="btn" data-w="2" tabindex="0">2 细</button>
+          <button class="btn on" data-w="4" tabindex="0">4 中</button>
+          <button class="btn" data-w="9" tabindex="0">9 粗</button>
+        </div>
+      </div>
+      <div><div class="lab">笔的状态与动作</div>
+        <div class="btns">
+          <button class="btn on" id="penBtn" tabindex="0">penup 抬笔</button>
+          <button class="btn" data-mv="40" tabindex="0">前进 40</button>
+          <button class="btn" data-mv="80" tabindex="0">前进 80</button>
+          <button class="btn" data-mv="-40" tabindex="0">后退 40</button>
+          <button class="btn" data-mv="-80" tabindex="0">后退 80</button>
+          <button class="btn" data-mv="turn" tabindex="0">左转 90</button>
+          <button class="btn" data-mv="rturn" tabindex="0">右转 90</button>
+          <button class="btn" id="clr6" tabindex="0">清空</button>
+        </div>
+      </div>
+      <div class="state"><span class="pill">笔：<b id="ps">落笔中</b></span><span class="pill">粗细：<b id="ws2">4</b></span></div>
+      <pre class="code" id="c6"><i class="ob">turtle</i>.<i class="fn">pensize</i>(4)</pre>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var T = TurtleSim(document.getElementById('cv6'), 340, 296);
+  var COLORS = ['green', 'blue', 'orange', 'red', 'black'];
+  var lines = ['turtle.pensize(4)'];
+  var pen = true, color = 'green', width = 4;
+
+  var sws = document.getElementById('sws');
+  var opsLog = [{ t: 'width', a: 4 }];
+
+  ['sws', 'ws'].forEach(function(id){
+    var el = document.getElementById(id);
+    if (el) el.addEventListener('click', function(e){ e.stopPropagation(); });
+  });
+  var cb6 = document.querySelector('.canvasbox');
+  if (cb6) cb6.addEventListener('click', function(e){ e.stopPropagation(); });
+
+  function sync(){
+    window.parent.postMessage({
+      type: 'saveState',
+      state: { lines: lines.slice(), ops: opsLog.slice(), color: color, width: width, pen: pen }
+    }, '*');
+  }
+
+  function render(){
+    document.getElementById('c6').innerHTML = hlCode(lines.slice(-7).join('\n'));
+  }
+
+  function pushLine(s){ lines.push(s); render(); sync(); }
+
+  COLORS.forEach(function(c, i){
+    var d = document.createElement('button');
+    d.type = 'button';
+    d.setAttribute('aria-label', 'pencolor ' + c);
+    d.className = 'sw' + (i === 0 ? ' on' : '');
+    d.style.background = c;
+    d.style.padding = '0';
+    d.onclick = function(e){
+      e.stopPropagation();
+      color = c;
+      sws.querySelectorAll('.sw').forEach(function(x){ x.classList.remove('on'); });
+      d.classList.add('on');
+      T.set('color', c);
+      opsLog.push({ t: 'color', a: c });
+      pushLine('turtle.pencolor("' + c + '")');
+    };
+    sws.appendChild(d);
+  });
+
+  document.querySelectorAll('#ws .btn').forEach(function(b){
+    b.onclick = function(e){
+      e.stopPropagation();
+      width = Number(b.dataset.w);
+      document.querySelectorAll('#ws .btn').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      document.getElementById('ws2').textContent = width;
+      T.set('w', width);
+      opsLog.push({ t: 'width', a: width });
+      pushLine('turtle.pensize(' + width + ')');
+    };
+  });
+
+  var penBtn = document.getElementById('penBtn');
+  penBtn.onclick = function(e){
+    e.stopPropagation();
+    pen = !pen;
+    penBtn.classList.toggle('on', pen);
+    penBtn.textContent = pen ? 'penup 抬笔' : 'pendown 落笔';
+    document.getElementById('ps').textContent = pen ? '落笔中' : '已抬起';
+    T.set('pen', pen);
+    opsLog.push({ t: pen ? 'pd' : 'pu' });
+    pushLine(pen ? 'turtle.pendown()' : 'turtle.penup()');
+  };
+
+  document.querySelectorAll('[data-mv]').forEach(function(b){
+    b.onclick = function(e){
+      e.stopPropagation();
+      var v = b.dataset.mv;
+      if (v === 'turn') {
+        T.play([{ t: 'lt', a: 90 }]);
+        opsLog.push({ t: 'lt', a: 90 });
+        pushLine('turtle.left(90)');
+      } else if (v === 'rturn') {
+        T.play([{ t: 'rt', a: 90 }]);
+        opsLog.push({ t: 'rt', a: 90 });
+        pushLine('turtle.right(90)');
+      } else {
+        var d6 = Number(v);
+        T.play([{ t: 'fd', a: d6 }]);
+        opsLog.push({ t: 'fd', a: d6 });
+        pushLine(d6 >= 0 ? 'turtle.forward(' + d6 + ')' : 'turtle.backward(' + Math.abs(d6) + ')');
+      }
+    };
+  });
+
+  document.getElementById('clr6').onclick = function(e){
+    e.stopPropagation();
+    T.reset(); lines = ['turtle.pensize(4)']; opsLog = [{ t: 'width', a: 4 }];
+    color = 'green'; width = 4; pen = true;
+    sws.querySelectorAll('.sw').forEach(function(x, i){ x.classList.toggle('on', i === 0); });
+    document.querySelectorAll('#ws .btn').forEach(function(x){ x.classList.toggle('on', x.dataset.w === '4'); });
+    document.getElementById('ws2').textContent = '4';
+    penBtn.classList.add('on'); penBtn.textContent = 'penup 抬笔';
+    document.getElementById('ps').textContent = '落笔中';
+    render(); sync();
+  };
+
+  window.addEventListener('message', function(e){
+    if (e.data && e.data.type === 'restoreState' && e.data.state && Array.isArray(e.data.state.ops)) {
+      var s = e.data.state;
+      color = s.color || 'green'; width = s.width || 4; pen = (s.pen !== false);
+      lines = Array.isArray(s.lines) ? s.lines.slice() : ['turtle.pensize(4)'];
+      opsLog = s.ops.slice();
+      sws.querySelectorAll('.sw').forEach(function(x, i){ x.classList.toggle('on', COLORS[i] === color); });
+      document.querySelectorAll('#ws .btn').forEach(function(x){ x.classList.toggle('on', Number(x.dataset.w) === width); });
+      document.getElementById('ws2').textContent = width;
+      penBtn.classList.toggle('on', pen);
+      penBtn.textContent = pen ? 'penup 抬笔' : 'pendown 落笔';
+      document.getElementById('ps').textContent = pen ? '落笔中' : '已抬起';
+      T.reset();
+      T.exec(opsLog);
+      render();
+    }
+  });
+
+  render();
+})();
+</script>
+
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="7" data-name="基础命令">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg{min-height:100%;padding:22px 36px 22px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:12px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:4px 10px;border-radius:6px;}
+  h2{margin:9px 0 0;font-size:26px;}
+  .row{display:flex;gap:20px;margin-top:12px;flex:1;}
+  .lft{display:flex;flex-direction:column;gap:10px;}
+  .canvasbox{background:#fff;border:1px solid #dcebe9;border-radius:12px;padding:6px;}
+  .btns{display:flex;flex-wrap:wrap;gap:7px;}
+  .btn{border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:9px;padding:7px 12px;
+       font-size:13px;font-weight:600;cursor:pointer;font-family:Consolas,monospace;transition:.15s;}
+  .btn:hover{background:#e8f7f5;border-color:#7ec9c1;}
+  .btn.pri{background:#0d9488;border-color:#0d9488;color:#fff;font-family:inherit;}
+  .rgt{flex:1;display:flex;flex-direction:column;gap:9px;min-width:0;}
+  .hist{flex:1;background:#0f2f38;border-radius:11px;padding:12px 14px;overflow:auto;
+        font-family:Consolas,"Courier New",monospace;font-size:13px;line-height:1.85;color:#c9f2ec;}
+  .hist .ln{color:#7fa3a6;}
+  .hist .em{color:#5eead4;}
+  .tip{background:#fff;border:1px dashed #b9dcd9;border-radius:9px;padding:9px 13px;font-size:12.5px;color:#5c7f83;line-height:1.6;}
+</style>
+<div class="pg">
+  <div><span class="tag">03 命令</span><h2>点一点，让海龟按你的命令走</h2></div>
+  <div class="row">
+    <div class="lft">
+      <div class="canvasbox"><canvas id="cv5" width="744" height="600" style="width: 372px; height: 300px;"></canvas></div>
+      <div class="btns">
+        <button class="btn" data-op="fd" tabindex="0">forward(80)</button>
+        <button class="btn" data-op="bk" tabindex="0">backward(80)</button>
+        <button class="btn" data-op="lt" tabindex="0">left(90)</button>
+        <button class="btn" data-op="rt" tabindex="0">right(90)</button>
+        <button class="btn" data-op="lt45" tabindex="0">left(45)</button>
+        <button class="btn pri" id="clr" tabindex="0">清空重来</button>
+      </div>
+    </div>
+    <div class="rgt">
+      <div class="hist" id="hist"><div class="ln"># 已执行 0 条命令</div></div>
+      <div class="tip">试一试：forward(80) → left(90) × 4 次，你就能得到一个边长为 80 的正方形。想一想：重复四次的动作，能不能用一行循环写出来？</div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var T = TurtleSim(document.getElementById('cv5'), 372, 300);
+  var hist = document.getElementById('hist');
+  var lines = [];
+  var MAP = {
+    fd: { ops: [{ t: 'fd', a: 80 }], code: 'turtle.forward(80)' },
+    bk: { ops: [{ t: 'bk', a: 80 }], code: 'turtle.backward(80)' },
+    lt: { ops: [{ t: 'lt', a: 90 }], code: 'turtle.left(90)' },
+    rt: { ops: [{ t: 'rt', a: 90 }], code: 'turtle.right(90)' },
+    lt45: { ops: [{ t: 'lt', a: 45 }], code: 'turtle.left(45)' }
+  };
+  function render(){
+    var h = '<div class="ln"># 已执行 ' + lines.length + ' 条命令</div>';
+    for (var i = 0; i < lines.length; i++) {
+      h += '<div><span class="ln">' + (i + 1) + '</span>  <span class="em">' + lines[i] + '</span></div>';
+    }
+    hist.innerHTML = h;
+    hist.scrollTop = hist.scrollHeight;
+  }
+  document.querySelectorAll('[data-op]').forEach(function(b){
+    b.onclick = function(){
+      var m = MAP[b.dataset.op];
+      T.play(m.ops);
+      lines.push(m.code);
+      render();
+      window.parent.postMessage({ type: 'saveState', state: { lines: lines.slice() } }, '*');
+    };
+  });
+  document.getElementById('clr').onclick = function(){
+    T.reset(); lines = []; render();
+    window.parent.postMessage({ type: 'saveState', state: { lines: [] } }, '*');
+  };
+  window.addEventListener('message', function(e){
+    if (e.data && e.data.type === 'restoreState' && e.data.state && Array.isArray(e.data.state.lines)) {
+      lines = e.data.state.lines.slice();
+      T.reset();
+      for (var i = 0; i < lines.length; i++) {
+        for (var k in MAP) { if (MAP[k].code === lines[i]) T.exec(MAP[k].ops); }
+      }
+      render();
+    }
+  });
+  render();
+})();
+</script>
+
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="8" data-name="循环画正多边形">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg{min-height:100%;padding:22px 36px 22px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:12px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:4px 10px;border-radius:6px;}
+  h2{margin:9px 0 0;font-size:26px;}
+  .row{display:flex;gap:20px;margin-top:12px;flex:1;}
+  .canvasbox{background:#fff;border:1px solid #dcebe9;border-radius:12px;padding:6px;}
+  .rgt{flex:1;display:flex;flex-direction:column;gap:10px;min-width:0;}
+  .nrow{display:flex;gap:6px;align-items:center;}
+  .nb{width:34px;height:32px;border:1px solid #b9dcd9;background:#fff;border-radius:8px;color:#0f6b66;
+      font-weight:700;cursor:pointer;font-family:Consolas,monospace;font-size:14px;}
+  .nb.on{background:#0d9488;color:#fff;border-color:#0d9488;}
+  .fml{background:#0f3d44;border-radius:10px;padding:11px 15px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;}
+  .fml span{font-size:13px;color:#a9d5d0;}
+  .fml b{font-family:Consolas,monospace;font-size:23px;color:#5eead4;}
+  .fml em{font-style:normal;font-family:Consolas,monospace;font-size:14px;color:#fbbf24;}
+  pre.code{margin:0;background:#0f2f38;color:#c9f2ec;border-radius:10px;padding:11px 14px;
+    font-family:Consolas,monospace;font-size:13px;line-height:1.8;overflow:auto;}
+  pre.code i{font-style:normal;} pre.code .kw{color:#7dd3fc;} pre.code .fn{color:#5eead4;} pre.code .ob{color:#fbbf24;}
+  .note{background:#fff;border:1px solid #dcebe9;border-left:4px solid #f59e0b;border-radius:8px;padding:9px 13px;
+        font-size:13px;line-height:1.65;color:#2c5a5f;}
+  .note b{color:#b45309;}
+  .btn{border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:9px;padding:8px 14px;
+       font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;}
+  .btn.pri{background:#0d9488;border-color:#0d9488;color:#fff;}
+  .codeToggle{align-self:flex-start;padding:7px 12px;font-size:13px;}
+  .codeWrap{display:flex;flex-direction:column;gap:8px;min-height:0;}
+  .codeWrap pre.code{display:none;}
+  .codeWrap.show pre.code{display:block;}
+</style>
+<div class="pg">
+  <div><span class="tag">05 循环</span><h2>边数一变，外角跟着变：360 ÷ n</h2></div>
+  <div class="row">
+    <div class="canvasbox"><canvas id="cv7"></canvas></div>
+    <div class="rgt">
+      <div class="nrow" id="ns"></div>
+      <div class="fml"><span>外角</span><b id="ang">120°</b><span>= 360 ÷ n =</span><em id="n2">3</em><span>　边数 n</span></div>
+      <div class="codeWrap" id="codeWrap7">
+        <button class="btn codeToggle" id="codeToggle7" type="button" aria-expanded="false">显示代码</button>
+        <pre class="code" id="c7"></pre>
+      </div>
+      <div class="note"><b>为什么是外角？</b>画完一条边后，海龟要<b>转多少度才能接上下一段</b>——这就是外角。绕一圈共转 360°，所以 n 边形每次转 360/n。画面已把图形居中对齐，方便比较形状。</div>
+      <button class="btn pri" id="play7">按这段代码画一遍</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var T = TurtleSim(document.getElementById('cv7'), 356, 322);
+  var cur = 3;
+  var ns = document.getElementById('ns');
+  var codeWrap = document.getElementById('codeWrap7');
+  var codeToggle = document.getElementById('codeToggle7');
+  codeToggle.onclick = function(){
+    var visible = codeWrap.classList.toggle('show');
+    codeToggle.textContent = visible ? '隐藏代码' : '显示代码';
+    codeToggle.setAttribute('aria-expanded', visible ? 'true' : 'false');
+  };
+  for (var i = 3; i <= 10; i++) {
+    (function(n){
+      var b = document.createElement('button');
+      b.className = 'nb' + (n === 3 ? ' on' : '');
+      b.textContent = n;
+      b.onclick = function(){
+        cur = n;
+        ns.querySelectorAll('.nb').forEach(function(x){ x.classList.remove('on'); });
+        b.classList.add('on');
+        refresh();
+      };
+      ns.appendChild(b);
+    })(i);
+  }
+  var R8 = 100;
+  function sideLen(n){ return Math.round(2 * R8 * Math.sin(Math.PI / n)); }
+  function ops(){
+    var a = 360 / cur, L = sideLen(cur), arr = [];
+    var x = 0, y = 0, h = 0, pts = [[0, 0]];
+    for (var k = 0; k < cur; k++) {
+      x += Math.cos(h * Math.PI / 180) * L;
+      y += Math.sin(h * Math.PI / 180) * L;
+      pts.push([x, y]); h += a;
+    }
+    var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    pts.forEach(function(p){
+      minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+      minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+    });
+    var cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+    arr.push({ t: 'pu' }, { t: 'goto', x: -cx, y: -cy }, { t: 'seth', a: 0 }, { t: 'pd' });
+    for (var i = 0; i < cur; i++) { arr.push({ t: 'fd', a: L }); arr.push({ t: 'lt', a: a }); }
+    return arr;
+  }
+  function refresh(){
+    var a = Math.round(360 / cur * 10) / 10;
+    document.getElementById('ang').textContent = a + '°';
+    document.getElementById('n2').textContent = cur;
+    var L = sideLen(cur);
+    document.getElementById('c7').innerHTML = hlCode(
+      "import turtle\n\nfor i in range(" + cur + "):      # 重复 " + cur + " 次\n    turtle.forward(" + L + ")     # 画一条边\n    turtle.left(" + a + ")       # 外角 = 360 / " + cur + "\n\nturtle.done()");
+    T.run(ops());
+    window.parent.postMessage({ type: 'saveState', state: { n: cur } }, '*');
+  }
+  document.getElementById('play7').onclick = function(){ T.run(ops()); };
+  window.addEventListener('message', function(e){
+    if (e.data && e.data.type === 'restoreState' && e.data.state && e.data.state.n) {
+      cur = e.data.state.n;
+      ns.querySelectorAll('.nb').forEach(function(x, i){ x.classList.toggle('on', i + 3 === cur); });
+      var a = Math.round(360 / cur * 10) / 10, L = sideLen(cur);
+      document.getElementById('ang').textContent = a + '°';
+      document.getElementById('n2').textContent = cur;
+      document.getElementById('c7').innerHTML = hlCode("import turtle\n\nfor i in range(" + cur + "):      # 重复 " + cur + " 次\n    turtle.forward(" + L + ")     # 画一条边\n    turtle.left(" + a + ")       # 外角 = 360 / " + cur + "\n\nturtle.done()");
+      T.reset(); T.exec(ops());
+    }
+  });
+  refresh();
+})();
+</script>
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="9" data-name="星形与风车">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  html,body{overflow:hidden;}
+  .pg{height:100%;box-sizing:border-box;padding:18px 34px 16px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:11.5px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:3px 9px;border-radius:6px;}
+  h2{margin:8px 0 0;font-size:24px;}
+  .row{display:flex;gap:16px;margin-top:10px;flex:1;min-height:0;}
+  .canvasbox{background:#fff;border:1px solid #dcebe9;border-radius:12px;padding:6px;display:flex;align-items:center;}
+  .rgt{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0;min-height:0;}
+  .tabs{display:flex;gap:8px;flex:0 0 auto;}
+  .tab{flex:1;border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:9px;padding:7px;
+       font-size:13px;font-weight:700;cursor:pointer;font-family:inherit;}
+  .tab.on{background:#0d9488;color:#fff;border-color:#0d9488;}
+  pre.code{margin:0;background:#0f2f38;color:#c9f2ec;border-radius:10px;padding:9px 13px;flex:1;min-height:0;
+    font-family:Consolas,monospace;font-size:12px;line-height:1.7;overflow:auto;}
+  pre.code.code-hidden{display:none;}
+  pre.code i{font-style:normal;} pre.code .kw{color:#7dd3fc;} pre.code .fn{color:#5eead4;} pre.code .ob{color:#fbbf24;}
+  .note{background:#fff;border:1px solid #dcebe9;border-left:4px solid #f59e0b;border-radius:8px;padding:8px 12px;
+        font-size:12px;line-height:1.6;color:#2c5a5f;flex:0 0 auto;}
+  .note b{color:#b45309;}
+  .btn{border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:9px;padding:7px 13px;
+       font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;}
+  .btn.pri{background:#0d9488;border-color:#0d9488;color:#fff;}
+</style>
+<div class="pg">
+  <div><span class="tag">05 循环</span><h2>转角超过 180°，线条就会"回头"交叉出星形</h2></div>
+  <div class="row">
+    <div class="canvasbox"><canvas id="cv8"></canvas></div>
+    <div class="rgt">
+      <div class="tabs">
+        <button class="tab on" data-k="star">五角星 · 转角 144°</button>
+        <button class="tab" data-k="mill">风车 · 转角 30°</button>
+      </div>
+      <pre class="code code-hidden" id="c8"></pre>
+      <div class="note" id="n8"></div>
+      <div style="display:flex;gap:8px"><button class="btn" id="toggleCode8">显示代码</button><button class="btn pri" id="play8">画一遍</button><button class="btn" id="clr8">清空</button></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var T = TurtleSim(document.getElementById('cv8'), 340, 322);
+  var key = 'star';
+  var DATA = {
+    star: {
+      code: "import turtle\nturtle.pensize(3)\nturtle.pencolor(\"#e11d48\")\n\nfor i in range(5):\n    turtle.forward(110)\n    turtle.right(144)   # 五角星的尖角转角\n\nturtle.done()",
+      note: "<b>144° 从哪来？</b>五个尖角均匀分布在外接圆上，海龟每走到下一个尖角需转 180° − 36° = 144°。转角大于 90°，线条就会回头交叉。（画面已居中显示，便于对比）",
+      ops: function(){
+        var L = 110, seg = 5, turn = 144;
+        var x = 0, y = 0, h = 0, pts = [[0, 0]];
+        for (var i = 0; i < seg; i++) {
+          x += Math.cos(h * Math.PI / 180) * L;
+          y += Math.sin(h * Math.PI / 180) * L;
+          pts.push([x, y]);
+          h -= turn;
+        }
+        var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+        pts.forEach(function(p){
+          minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+          minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+        });
+        var cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+        var a = [{t:'pu'},{t:'goto',x:-cx,y:-cy},{t:'seth',a:0},{t:'pd'},{t:'width',a:3},{t:'color',a:'#e11d48'}];
+        for (var k = 0; k < seg; k++){ a.push({t:'fd',a:L}); a.push({t:'rt',a:turn}); }
+        return a; }
+    },
+    mill: {
+      code: "import turtle\nturtle.pensize(3)\nturtle.pencolor(\"#2563eb\")\n\nfor i in range(12):\n    turtle.forward(85)   # 一个叶片\n    turtle.backward(85)  # 回到中心\n    turtle.right(30)     # 转 30° 再画下一片\n\nturtle.done()",
+      note: "<b>关键在 backward：</b>前进再后退，海龟回到同一个位置，然后用 right(30) 换个方向重画。12 片 × 30° 正好转满 360°，形成风车。",
+      ops: function(){
+        var a = [{t:'pu'},{t:'goto',x:0,y:0},{t:'seth',a:0},{t:'pd'},{t:'width',a:3},{t:'color',a:'#2563eb'}];
+        for (var i=0;i<12;i++){ a.push({t:'fd',a:85}); a.push({t:'bk',a:85}); a.push({t:'rt',a:30}); } return a; }
+    }
+  };
+  var codeVisible = false;
+  function render(){
+    var d = DATA[key];
+    document.getElementById('c8').innerHTML = hlCode(d.code);
+    document.getElementById('n8').innerHTML = d.note;
+    T.run(d.ops());
+    window.parent.postMessage({ type: 'saveState', state: { k: key } }, '*');
+  }
+  document.querySelectorAll('.tab').forEach(function(b){
+    b.onclick = function(){
+      key = b.dataset.k;
+      document.querySelectorAll('.tab').forEach(function(x){ x.classList.remove('on'); });
+      b.classList.add('on');
+      render();
+    };
+  });
+  document.getElementById('toggleCode8').onclick = function(){
+    codeVisible = !codeVisible;
+    document.getElementById('c8').classList.toggle('code-hidden', !codeVisible);
+    this.textContent = codeVisible ? '隐藏代码' : '显示代码';
+  };
+  document.getElementById('play8').onclick = function(){ T.run(DATA[key].ops()); };
+  document.getElementById('clr8').onclick = function(){ T.reset(); };
+  window.addEventListener('message', function(e){
+    if (e.data && e.data.type === 'restoreState' && e.data.state && e.data.state.k) {
+      key = e.data.state.k;
+      document.querySelectorAll('.tab').forEach(function(x){ x.classList.toggle('on', x.dataset.k === key); });
+      document.getElementById('c8').innerHTML = hlCode(DATA[key].code);
+      document.getElementById('n8').innerHTML = DATA[key].note;
+      T.reset(); T.exec(DATA[key].ops());
+    }
+  });
+  render();
+})();
+</script>
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="10" data-name="课程思政：北斗指路">
+
+
+
+
+<style>
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg{height:100%;min-height:0;padding:16px 32px 14px;display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;}
+  .tag{display:inline-block;font-size:11.5px;letter-spacing:2px;color:#b45309;font-weight:700;background:#fef3e2;padding:3px 9px;border-radius:6px;}
+  h2{margin:7px 0 2px;font-size:22px;}
+  .sub{margin:0;color:#5c7f83;font-size:12.5px;}
+  .row{display:flex;gap:14px;margin-top:8px;flex:1;min-height:0;}
+  .lft{width:52%;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;}
+  .tl{background:#fff;border:1px solid #dcebe9;border-radius:10px;padding:7px 11px;flex:0 0 auto;}
+  .tl h3{margin:0 0 4px;font-size:12.5px;color:#0f6b66;}
+  .ev{display:flex;gap:8px;font-size:11.3px;line-height:1.62;padding:2px 0;}
+  .ev b{flex:0 0 62px;color:#0d9488;font-family:Consolas,monospace;font-size:11px;}
+  .ev span{color:#5c7f83;}
+  .taskbox{background:#fff;border:1px solid #b9dcd9;border-radius:9px;padding:8px 11px;flex:1;min-height:0;overflow:auto;}
+  .taskbox h3{margin:0 0 5px;color:#0f6b66;font-size:12px;}
+  .taskbox p{margin:3px 0;color:#456f73;font-size:11px;line-height:1.55;}
+  .taskbox .coord{display:grid;grid-template-columns:repeat(4,1fr);gap:4px 7px;margin:6px 0;padding:6px 7px;background:#f4faf9;border-radius:6px;color:#0f6b66;font:10.5px/1.45 Consolas,"Microsoft YaHei",monospace;}
+  .taskbox .req{margin:0;padding-left:17px;color:#456f73;font-size:10.8px;line-height:1.5;}
+  .taskbox .req li{margin:2px 0;}
+  .codeToggle{margin-top:7px;border:1px solid #0d9488;background:#0d9488;color:#fff;border-radius:7px;padding:5px 10px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;}
+  pre.code{display:none;margin:7px 0 0;background:#0f2f38;color:#c9f2ec;border-radius:9px;padding:7px 11px;font-family:Consolas,monospace;font-size:10.4px;line-height:1.58;overflow:auto;max-height:150px;}
+  pre.code.is-visible{display:block;}
+  pre.code .kw{color:#7dd3fc;} pre.code .fn{color:#5eead4;}
+  pre.code .ob{color:#fbbf24;} pre.code .cm{color:#6b8f95;}
+  .rgt{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0;}
+  .canvasbox{position:relative;background:#fff;border:1px solid #dcebe9;border-radius:11px;padding:5px;flex:0 0 auto;align-self:center;}
+  .canvasbox canvas{display:block;}
+  #star{position:absolute;left:5px;top:5px;pointer-events:none;}
+  .btns{display:flex;gap:5px;}
+  .btn{border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:7px;padding:5px 9px;font-size:11px;font-weight:600;cursor:pointer;font-family:inherit;flex:1;white-space:nowrap;}
+  .btn.pri{background:#0d9488;border-color:#0d9488;color:#fff;}
+  .btn:disabled{opacity:.45;cursor:default;}
+  .read{background:#0f3d44;border-radius:7px;padding:5px 10px;display:flex;gap:12px;font-size:11px;color:#a9d5d0;flex-wrap:wrap;}
+  .read b{color:#5eead4;font-family:Consolas,monospace;}
+  .quote{background:#0f3d44;color:#bfe9e2;border-radius:9px;padding:8px 11px;font-size:11.1px;line-height:1.7;flex:1;min-height:0;overflow:auto;}
+  .quote b{color:#5eead4;} .quote em{font-style:normal;color:#fbbf24;}
+</style>
+<div class="pg">
+  <div>
+    <span class="tag">课程思政 · 北斗指路</span>
+    <h2>从 0 到全球组网：北斗走了 26 年</h2>
+    <p class="sub">古人靠北斗七星辨方向，今天我们靠自己的卫星导航系统定位。下面用你刚学的 <b style="color:#0d9488">goto</b>，把这七颗星连起来。</p>
+  </div>
+  <div class="row">
+    <div class="lft">
+      <div class="tl">
+        <h3>三步走：先解决有无，再覆盖亚太，最后服务全球</h3>
+        <div class="ev"><b>1994</b><span>北斗一号工程立项，我国开始自主建设卫星导航系统。</span></div>
+        <div class="ev"><b>2000</b><span>两颗北斗一号卫星入轨，我国成为世界上第三个拥有自主导航系统的国家。</span></div>
+        <div class="ev"><b>2012</b><span>北斗二号建成，开始向亚太地区提供区域服务。</span></div>
+        <div class="ev"><b>2020</b><span>6 月 23 日最后一颗组网卫星发射成功，7 月 31 日北斗三号正式开通，服务全球。</span></div>
+        <div class="ev"><b>今天</b><span>联合国认可的四大全球卫星导航系统之一，已服务全球 200 多个国家和地区。</span></div>
+      </div>
+      <div class="taskbox">
+        <h3>编程任务：连接北斗七星</h3>
+        <p>请使用 <b style="color:#0d9488">turtle.goto()</b>，从第一颗星“天枢”出发，按顺序连接到最后一颗星“摇光”。</p>
+        <div class="coord">
+          <span>天枢 (-168, 44)</span><span>天璇 (-114, 6)</span><span>天玑 (-60, -38)</span><span>天权 (-6, -48)</span>
+          <span>玉衡 (58, -12)</span><span>开阳 (112, 32)</span><span>摇光 (162, 70)</span>
+        </div>
+        <ul class="req">
+          <li>画笔粗细设为 3，颜色设为 <b style="color:#0d9488">#0d9488</b>。</li>
+          <li>先抬笔移动到天枢，再落笔依次连接其余六颗星。</li>
+          <li>每点击一次“下一颗”，只完成一段连线；点击“全部连线”完成任务。</li>
+        </ul>
+        <button class="codeToggle" id="showCode14" type="button" tabindex="0">显示参考代码</button>
+        <pre class="code" id="c14"><i class="kw">import</i> <i class="ob">turtle</i>
+STARS = [(-168, 44), (-114, 6), (-60, -38), (-6, -48),
+         (58, -12), (112, 32), (162, 70)]   <i class="cm"># 七颗星坐标</i>
+<i class="ob">turtle</i>.<i class="fn">pensize</i>(3); <i class="ob">turtle</i>.<i class="fn">pencolor</i>("<i class="cm">#0d9488")</i>
+<i class="ob">turtle</i>.<i class="fn">penup</i>(); <i class="ob">turtle</i>.<i class="fn">goto</i>(STARS[0]); <i class="ob">turtle</i>.<i class="fn">pendown</i>()
+<i class="kw">for</i> p <i class="kw">in</i> STARS[1:]:      <i class="cm"># 依次连到下一颗星</i>
+    <i class="ob">turtle</i>.<i class="fn">goto</i>(p)
+<i class="ob">turtle</i>.<i class="fn">done</i>()</pre>
+      </div>
+    </div>
+    <div class="rgt">
+      <div class="canvasbox">
+        <canvas id="star" width="776" height="524" style="width: 388px; height: 262px;"></canvas>
+        <canvas id="cv14" width="776" height="524" style="width: 388px; height: 262px;"></canvas>
+      </div>
+      <div class="btns">
+        <button class="btn" id="pv14" disabled tabindex="0">上一颗</button>
+        <button class="btn pri" id="nx14" tabindex="0">下一颗</button>
+        <button class="btn" id="al14" tabindex="0">全部连线</button>
+        <button class="btn" id="rs14" tabindex="0">重来</button>
+      </div>
+      <div class="read"><span>已连 <b id="seg14">0</b>/6 段</span><span>海龟在 <b id="pos14">天枢 (-168, 44)</b></span></div>
+      <div class="quote"><b>为什么讲北斗？</b>　定位与授时是国家重要的时空基准，从受制于人到自主可控，靠的是一代代科研人员把技术难点一个个啃下来。<em>写代码也一样：一个坐标对准、一段线连对，作品才立得住——精益求精，就是最朴素的工匠精神。</em></div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var W=388,H=262;
+  var STARS=[[-168,44,'天枢'],[-114,6,'天璇'],[-60,-38,'天玑'],[-6,-48,'天权'],[58,-12,'玉衡'],[112,32,'开阳'],[162,70,'摇光']];
+  var dpr=Math.min(2,window.devicePixelRatio||1),sc=document.getElementById('star');
+  sc.width=W*dpr;sc.height=H*dpr;sc.style.width=W+'px';sc.style.height=H+'px';
+  var g=sc.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);
+  function PX(x){return W/2+x;} function PY(y){return H/2-y;}
+  STARS.forEach(function(s){
+    var cx=PX(s[0]),cy=PY(s[1]);
+    g.beginPath();g.arc(cx,cy,9,0,Math.PI*2);g.fillStyle='rgba(94,234,212,.20)';g.fill();
+    g.beginPath();g.arc(cx,cy,3.6,0,Math.PI*2);g.fillStyle='#0f6b66';g.fill();
+    g.beginPath();g.arc(cx,cy,3.6,0,Math.PI*2);g.strokeStyle='#5eead4';g.lineWidth=1.4;g.stroke();
+    var tx=cx,ty=cy-12,al='center';
+    if(cy<26)ty=cy+19;if(cx>W-46){tx=cx-7;al='right';}else if(cx<46){tx=cx+7;al='left';}
+    g.font='600 10.5px "PingFang SC","Microsoft YaHei",system-ui,sans-serif';g.fillStyle='#5c7f83';g.textAlign=al;g.fillText(s[2],tx,ty);
+  });
+  var CODE=['import turtle','STARS = [(-168, 44), (-114, 6), (-60, -38), (-6, -48),','         (58, -12), (112, 32), (162, 70)]   # 七颗星坐标','turtle.pensize(3); turtle.pencolor("#0d9488")','turtle.penup(); turtle.goto(STARS[0]); turtle.pendown()','for p in STARS[1:]:      # 依次连到下一颗星','    turtle.goto(p)','turtle.done()'].join('\n');
+  document.getElementById('c14').innerHTML=hlCode(CODE);
+  var codeBtn=document.getElementById('showCode14'),codeBox=document.getElementById('c14');
+  codeBtn.onclick=function(){var shown=codeBox.classList.toggle('is-visible');codeBtn.textContent=shown?'隐藏参考代码':'显示参考代码';};
+  var T=TurtleSim(document.getElementById('cv14'),W,H),k=0,segEl=document.getElementById('seg14'),posEl=document.getElementById('pos14');
+  function base(){T.reset();T.exec([{t:'width',a:3},{t:'color',a:'#0d9488'},{t:'pu'},{t:'goto',x:STARS[0][0],y:STARS[0][1]}]);k=0;paint();}
+  function step(n){for(var i=0;i<n&&k<6;i++){T.exec([{t:'pd'},{t:'goto',x:STARS[k+1][0],y:STARS[k+1][1]}]);k++;}paint();}
+  function paint(){segEl.textContent=String(k);var s=STARS[Math.min(k,6)];posEl.textContent=s[2]+' ('+s[0]+', '+s[1]+')';document.getElementById('nx14').disabled=k>=6;document.getElementById('pv14').disabled=k<=0;window.parent.postMessage({type:'saveState',state:{k:k}},'*');}
+  document.getElementById('nx14').onclick=function(){step(1);};
+  document.getElementById('pv14').onclick=function(){base();step(k-1);};
+  document.getElementById('al14').onclick=function(){step(6);};
+  document.getElementById('rs14').onclick=function(){base();};
+  window.addEventListener('message',function(e){if(e.data&&e.data.type==='restoreState'&&e.data.state&&typeof e.data.state.k==='number'){base();step(e.data.state.k);}});
+  base();
+})();
+</script>
+
+
+
+
+</template>
+<template class="page-data" data-id="11" data-name="综合案例：小房子">
+
+
+
+
+<style>
+  *{box-sizing:border-box;}
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg9{width:960px;height:540px;padding:20px 36px;display:flex;flex-direction:column;overflow:hidden;}
+  .tag9{display:inline-block;font-size:12px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:4px 10px;border-radius:6px;}
+  .title9{margin:9px 0 0;font-size:25px;line-height:1.25;}
+  .row9{display:flex;gap:18px;margin-top:12px;flex:1;min-height:0;}
+  .canvasbox9{width:386px;height:406px;flex:none;background:#fff;border:1px solid #dcebe9;border-radius:12px;padding:6px;display:flex;align-items:center;justify-content:center;}
+  #cv9{display:block;width:372px;height:336px;}
+  .rgt9{flex:1;display:flex;flex-direction:column;gap:9px;min-width:0;min-height:0;}
+  .steps9{display:flex;gap:6px;}
+  .st9{flex:1;border:1px solid #b9dcd9;background:#fff;color:#4f7b7e;border-radius:8px;padding:7px 4px;font-size:12px;font-weight:600;cursor:pointer;font-family:inherit;line-height:1.3;}
+  .st9.on{background:#0d9488;border-color:#0d9488;color:#fff;}
+  .st9.done{background:#e8f7f5;border-color:#7ec9c1;color:#0f6b66;}
+  .hint9{background:#fff;border:1px solid #dcebe9;border-radius:10px;padding:11px 14px;min-height:82px;color:#365f62;font-size:14px;line-height:1.65;}
+  .hint9 strong{color:#0f6b66;}
+  .code9{margin:0;background:#0f2f38;color:#c9f2ec;border-radius:10px;padding:10px 13px;font-family:Consolas,monospace;font-size:12.5px;line-height:1.7;overflow:auto;flex:1 1 auto;min-height:0;display:none;white-space:pre-wrap;}
+  .code9.show{display:block;}
+  .code9 .kw{color:#7dd3fc}.code9 .fn{color:#5eead4}.code9 .ob{color:#fbbf24}.code9 .cm{color:#6b8f95}
+  .btn9{border:1px solid #b9dcd9;background:#fff;color:#0f6b66;border-radius:9px;padding:8px 14px;font-size:13.5px;font-weight:600;cursor:pointer;font-family:inherit;}
+  .btn9.pri{background:#0d9488;border-color:#0d9488;color:#fff;}
+  .actions9{display:flex;gap:8px;align-items:center;}
+  .status9{font-size:12px;color:#6b8f95;margin-left:auto;}
+</style>
+<div class="pg9">
+  <div><span class="tag9">06 综合</span><h2 class="title9">把小房子拆成四步：墙、屋顶、门、太阳</h2></div>
+  <div class="row9">
+    <div class="canvasbox9"><canvas id="cv9"></canvas></div>
+    <div class="rgt9">
+      <div class="steps9" id="st9">
+        <button class="st9" data-s="1">1 墙体</button>
+        <button class="st9" data-s="2">2 屋顶</button>
+        <button class="st9" data-s="3">3 小门</button>
+        <button class="st9" data-s="4">4 太阳</button>
+        <button class="st9" data-s="5">全部重画</button>
+      </div>
+      <div class="hint9" id="h9"></div>
+      <pre class="code9" id="c9"></pre>
+      <div class="actions9">
+        <button class="btn9 pri" id="pl9">从头播放</button>
+        <button class="btn9" id="nx9">下一步</button>
+        <button class="btn9" id="show9">查看本步代码</button>
+        <span class="status9" id="status9">先观察提示，再决定是否查看代码</span>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var T = TurtleSim(document.getElementById('cv9'),372,336);
+  var STEPS=[
+    {n:'墙体',hint:'先想一想：房子的主体像什么图形？提示：从左下角出发，画一个宽 140、高 90 的矩形。',code:"# 墙体：宽 140 高 90 的矩形\nturtle.penup()\nturtle.goto(-70, -110)\nturtle.pendown()\n\nfor i in range(2):\n    turtle.forward(140)\n    turtle.left(90)\n    turtle.forward(90)\n    turtle.left(90)",ops:[{t:'width',a:3},{t:'color',a:'#0f6b66'},{t:'pu'},{t:'goto',x:-70,y:-110},{t:'seth',a:0},{t:'pd'},{t:'fd',a:140},{t:'lt',a:90},{t:'fd',a:90},{t:'lt',a:90},{t:'fd',a:140},{t:'lt',a:90},{t:'fd',a:90},{t:'lt',a:90}]},
+    {n:'屋顶',hint:'墙体完成后，屋顶要从左上方连接到屋脊，再连接到右上方。提示：屋脊在中间偏上。',code:"# 屋顶：两条斜线组成的三角形\nturtle.penup()\nturtle.goto(-70, -20)\nturtle.pendown()\n\nturtle.goto(0, 52)\nturtle.goto(70, -20)",ops:[{t:'width',a:3},{t:'color',a:'#b45309'},{t:'pu'},{t:'seth',a:0},{t:'goto',x:-70,y:-20},{t:'pd'},{t:'goto',x:0,y:52},{t:'goto',x:70,y:-20}]},
+    {n:'小门',hint:'门放在墙体中间。提示：从 x=-22 的位置开始，画一个宽 44、高 56 的小矩形。',code:"# 小门：宽 44 高 56\nturtle.penup()\nturtle.goto(-22, -110)\nturtle.pendown()\n\nfor i in range(2):\n    turtle.forward(44)\n    turtle.left(90)\n    turtle.forward(56)\n    turtle.left(90)",ops:[{t:'width',a:3},{t:'color',a:'#f59e0b'},{t:'pu'},{t:'goto',x:-22,y:-110},{t:'seth',a:0},{t:'pd'},{t:'fd',a:44},{t:'lt',a:90},{t:'fd',a:56},{t:'lt',a:90},{t:'fd',a:44},{t:'lt',a:90},{t:'fd',a:56},{t:'lt',a:90}]},
+    {n:'太阳',hint:'最后添加圆形太阳。提示：移动到房子右上方，用半径 24 的圆完成画面。',code:"# 太阳：半径 24 的圆\nturtle.penup()\nturtle.goto(108, 70)\nturtle.pendown()\nturtle.pencolor(\"#e11d48\")\n\nturtle.circle(24)",ops:[{t:'width',a:3},{t:'color',a:'#e11d48'},{t:'pu'},{t:'goto',x:108,y:70},{t:'pd'},{t:'setheading',a:0},{t:'circle',a:24}]}
+  ];
+  function allOps(){var a=[];for(var i=0;i<4;i++)a=a.concat(STEPS[i].ops);return a;}
+  function codeText(k){var h='import turtle\nturtle.pensize(3)\n\n';if(k>=1&&k<=4)return h+'# —— '+STEPS[k-1].n+' ——\n'+STEPS[k-1].code+'\n\nturtle.done()';return h+'# 四步合起来，就是完整的房子\n\nturtle.done()';}
+  function showCode(k){var el=document.getElementById('c9');el.innerHTML=hlCode(codeText(k));el.scrollTop=0;el.classList.remove('show');document.getElementById('show9').textContent='查看本步代码';document.getElementById('status9').textContent='提示已准备好，点击按钮后显示代码';}
+  function setHint(k){var h=document.getElementById('h9');if(k>=1&&k<=4)h.innerHTML='<strong>第 '+k+' 步：'+STEPS[k-1].n+'</strong><br>'+STEPS[k-1].hint;else h.innerHTML='<strong>完整图形</strong><br>四个步骤已经合在一起：墙体、屋顶、小门和太阳。';}
+  var pos=0;
+  function toStep(k){T.reset();for(var i=0;i<k&&i<4;i++)T.exec(STEPS[i].ops);pos=Math.min(k,4);document.querySelectorAll('.st9').forEach(function(b){var s=Number(b.dataset.s);b.classList.remove('on','done');if(s<=pos&&s<=4)b.classList.add('done');});var cur=document.querySelector('.st9[data-s="'+Math.max(1,k)+'"]');if(cur&&k<=4)cur.classList.add('on');setHint(k);showCode(k);window.parent.postMessage({type:'saveState',state:{k:k}},'*');}
+  document.querySelectorAll('.st9').forEach(function(b){b.onclick=function(){var s=Number(b.dataset.s);if(s===5){T.reset();T.exec(allOps());pos=4;document.querySelectorAll('.st9').forEach(function(x){x.classList.remove('on');x.classList.add('done');});setHint(5);showCode(5);window.parent.postMessage({type:'saveState',state:{k:5}},'*');}else toStep(s);};});
+  document.getElementById('show9').onclick=function(){var c=document.getElementById('c9');var shown=c.classList.toggle('show');this.textContent=shown?'收起本步代码':'查看本步代码';document.getElementById('status9').textContent=shown?'正在查看本步代码':'已收起代码，可继续观察提示';};
+  document.getElementById('pl9').onclick=function(){T.reset();T.run(allOps());pos=4;document.querySelectorAll('.st9').forEach(function(x){x.classList.remove('on');x.classList.add('done');});setHint(5);showCode(5);};
+  document.getElementById('nx9').onclick=function(){if(pos<4)toStep(pos+1);};
+  window.addEventListener('message',function(e){if(e.data&&e.data.type==='restoreState'&&e.data.state&&e.data.state.k){var k=e.data.state.k;if(k===5){T.reset();T.exec(allOps());pos=4;document.querySelectorAll('.st9').forEach(function(x){x.classList.remove('on');x.classList.add('done');});setHint(5);showCode(5);}else toStep(k);}});
+  toStep(1);
+})();
+</script>
+
+
+
+
+</template>
+<template class="page-data" data-id="12" data-name="课堂练习">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  html,body{overflow:hidden;}
+  .pg{height:100%;box-sizing:border-box;padding:15px 32px 13px;display:flex;flex-direction:column;}
+  .hd{display:flex;align-items:flex-end;justify-content:space-between;}
+  .tag{display:inline-block;font-size:11.5px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:3px 9px;border-radius:6px;}
+  h2{margin:7px 0 0;font-size:22px;}
+  .score{background:#0f3d44;color:#bfe9e2;border-radius:9px;padding:5px 12px;font-size:12.5px;}
+  .score b{color:#5eead4;font-size:17px;font-family:Consolas,monospace;}
+  .qs{display:flex;flex-direction:column;gap:7px;margin-top:9px;flex:1;min-height:0;justify-content:flex-start;}
+  .q{background:#fff;border:1px solid #dcebe9;border-radius:10px;padding:8px 13px;}
+  .qt{font-size:13px;font-weight:700;color:#164e52;margin:0 0 6px;line-height:1.4;}
+  .qt i{font-style:normal;font-family:Consolas,monospace;color:#0d9488;background:#eaf7f5;padding:1px 5px;border-radius:4px;}
+  .opts{display:flex;gap:7px;flex-wrap:wrap;}
+  .opt{flex:1 1 40%;min-width:150px;border:1px solid #cfe4e2;background:#fbfefd;border-radius:8px;padding:6px 11px;
+       font-size:12.3px;color:#2c5a5f;cursor:pointer;text-align:left;font-family:inherit;transition:.15s;line-height:1.35;}
+  .opt:hover{background:#eef9f7;border-color:#7ec9c1;}
+  .opt.right{background:#dcfce7;border-color:#4ade80;color:#14532d;font-weight:600;}
+  .opt.wrong{background:#fee2e2;border-color:#f87171;color:#991b1b;}
+  .opt .mk{font-weight:700;margin-right:5px;font-family:Consolas,monospace;}
+  .fb{margin:5px 0 0;font-size:11.3px;line-height:1.5;color:#5c7f83;display:none;}
+  .fb.show{display:block;}
+  .fb b{color:#0f6b66;}
+</style>
+<div class="pg">
+  <div class="hd">
+    <div><span class="tag">课堂练习</span><h2>三道题，检验你对角度与画笔的理解</h2></div>
+    <div class="score">得分 <b id="sc">0</b> / 3</div>
+  </div>
+  <div class="qs" id="qs"></div>
+</div>
+<script>
+(function(){
+  var DATA = [
+    { q: '要让海龟画出正方形，每次前进之后应当转多少度？',
+      o: ['left(45)', 'left(90)', 'left(180)', 'left(360)'],
+      a: 1,
+      f: '<b>外角 = 360 ÷ 4 = 90°。</b>转 90° 四次正好绕满一圈；若转 180°，海龟会原路折返，画不出四边形。' },
+    { q: '下列哪一组命令能让海龟画出"两段不相连"的线段？',
+      o: ['forward(100) 然后 left(180) forward(100)', 'penup() forward(100) pendown() 再画第二段', 'forward(100) 然后 backward(100)', 'pensize(20) 然后 forward(100)'],
+      a: 1,
+      f: '<b>抬笔后移动不留痕迹。</b>penup 之后海龟照样走，但笔离开纸面；pendown 落下再画，就得到断开的两段线。' },
+    { q: '用 <i>for i in range(6): forward(80); left(60)</i> 画出的是什么图形？',
+      o: ['边长 60 的正六边形', '边长 80 的正六边形', '边长 80 的正三角形', '一条重复六次的直线'],
+      a: 1,
+      f: '<b>边长 80、六条边、外角 60°。</b>forward 的参数是边长（80），left 的参数才是角度（60 = 360 ÷ 6）。' }
+  ];
+  var picked = [null, null, null];
+  var qs = document.getElementById('qs');
+  DATA.forEach(function(d, qi){
+    var box = document.createElement('div'); box.className = 'q';
+    var html = '<p class="qt">' + (qi + 1) + '. ' + d.q + '</p><div class="opts"></div><p class="fb"></p>';
+    box.innerHTML = html;
+    var opts = box.querySelector('.opts');
+    d.o.forEach(function(t, oi){
+      var b = document.createElement('button');
+      b.className = 'opt';
+      b.innerHTML = '<span class="mk">' + String.fromCharCode(65 + oi) + '</span>' + t;
+      b.onclick = function(){
+        if (picked[qi] !== null) return;
+        picked[qi] = oi;
+        judge(box, qi, oi);
+      };
+      opts.appendChild(b);
+    });
+    qs.appendChild(box);
+  });
+  function judge(box, qi, oi){
+    var d = DATA[qi], bs = box.querySelectorAll('.opt');
+    bs.forEach(function(b, i){
+      if (i === d.a) b.classList.add('right');
+      else if (i === oi) b.classList.add('wrong');
+    });
+    var fb = box.querySelector('.fb');
+    fb.innerHTML = (oi === d.a ? '正确。' : '再想一想。') + '　' + d.f;
+    fb.classList.add('show');
+    var s = picked.filter(function(p, i){ return p !== null && p === DATA[i].a; }).length;
+    document.getElementById('sc').textContent = s;
+    window.parent.postMessage({ type: 'saveState', state: { picked: picked.slice() } }, '*');
+  }
+  window.addEventListener('message', function(e){
+    if (e.data && e.data.type === 'restoreState' && e.data.state && Array.isArray(e.data.state.picked)) {
+      picked = e.data.state.picked.slice();
+      var boxes = qs.querySelectorAll('.q');
+      for (var i = 0; i < picked.length; i++) {
+        if (picked[i] !== null) judge(boxes[i], i, picked[i]);
+      }
+    }
+  });
+})();
+</script>
+
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="13" data-name="读代码预测">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg{min-height:100%;padding:20px 36px 20px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:12px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:4px 10px;border-radius:6px;}
+  h2{margin:9px 0 0;font-size:25px;}
+  .row{display:flex;gap:18px;margin-top:12px;flex:1;}
+  .lft{width:330px;display:flex;flex-direction:column;gap:10px;}
+  pre.code{margin:0;background:#0f2f38;color:#c9f2ec;border-radius:10px;padding:12px 14px;
+    font-family:Consolas,monospace;font-size:13px;line-height:1.85;overflow:auto;}
+  pre.code i{font-style:normal;} pre.code .kw{color:#7dd3fc;} pre.code .fn{color:#5eead4;} pre.code .ob{color:#fbbf24;}
+  .hint{background:#fff;border:1px solid #dcebe9;border-left:4px solid #f59e0b;border-radius:8px;padding:9px 13px;
+        font-size:13px;line-height:1.65;color:#2c5a5f;}
+  .hint b{color:#b45309;}
+  .grid{flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px;align-content:start;}
+  .card{background:#fff;border:2px solid #dcebe9;border-radius:11px;padding:8px;cursor:pointer;text-align:center;transition:.15s;}
+  .card:hover{border-color:#7ec9c1;}
+  .card.right{border-color:#4ade80;background:#f0fdf4;}
+  .card.wrong{border-color:#f87171;background:#fef2f2;}
+  .card canvas{display:block;}
+  .card p{margin:5px 0 0;font-size:12.5px;font-weight:600;color:#5c7f83;}
+  .card.right p{color:#166534;} .card.wrong p{color:#991b1b;}
+  .res{margin-top:8px;background:#0f3d44;border-radius:9px;padding:9px 14px;font-size:13px;color:#bfe9e2;display:none;}
+  .res.show{display:block;} .res b{color:#5eead4;}
+</style>
+<div class="pg">
+  <div><span class="tag">思考</span><h2>不运行程序，先猜猜这段代码画出什么</h2></div>
+  <div class="row">
+    <div class="lft">
+      <pre class="code" id="c11"></pre>
+      <div class="hint"><b>读法：</b>循环 3 次，每次前进 110、左转 120°。<br>先想：一共画了几条边？每次转的角度是否让图形闭合？</div>
+      <div class="res" id="r11"></div>
+    </div>
+    <div class="grid" id="g11"></div>
+  </div>
+</div>
+<script>
+(function(){
+  document.getElementById('c11').innerHTML = hlCode("import turtle\n\nfor i in range(3):\n    turtle.forward(110)\n    turtle.left(120)\n\nturtle.done()");
+
+  var SHAPES = [
+    { name: '三角形', kind: 'tri', ok: true },
+    { name: '正六边形', kind: 'hex', ok: false },
+    { name: '正方形', kind: 'sq', ok: false },
+    { name: '折线（不闭合）', kind: 'zig', ok: false }
+  ];
+
+  function draw(cv, kind){
+    var W = 148, H = 116, dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    var g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    var cx = W / 2, cy = H / 2;
+    g.strokeStyle = '#0d9488'; g.lineWidth = 2.2; g.lineCap = 'round'; g.lineJoin = 'round';
+    var R = 42;
+    if (kind === 'tri' || kind === 'hex' || kind === 'sq') {
+      var n = kind === 'tri' ? 3 : (kind === 'hex' ? 6 : 4);
+      g.beginPath();
+      for (var i = 0; i <= n; i++) {
+        var ang = -Math.PI / 2 + (Math.PI * 2 / n) * i;
+        var x = cx + Math.cos(ang) * R, y = cy + Math.sin(ang) * R;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.stroke();
+    } else {
+      g.beginPath();
+      g.moveTo(cx - 42, cy + 30);
+      g.lineTo(cx - 6, cy - 30);
+      g.lineTo(cx + 20, cy + 16);
+      g.lineTo(cx + 48, cy - 18);
+      g.stroke();
+    }
+  }
+
+  var chosen = null;
+  var g11 = document.getElementById('g11');
+  SHAPES.forEach(function(s, i){
+    var d = document.createElement('div'); d.className = 'card';
+    d.innerHTML = '<canvas></canvas><p>' + s.name + '</p>';
+    draw(d.querySelector('canvas'), s.kind);
+    d.onclick = function(){ pick(i, d); };
+    g11.appendChild(d);
+  });
+
+  function pick(i, d){
+    if (chosen !== null) return;
+    chosen = i;
+    var cards = g11.querySelectorAll('.card');
+    cards.forEach(function(c, k){
+      if (SHAPES[k].ok) c.classList.add('right');
+      else if (k === i) c.classList.add('wrong');
+    });
+    var r = document.getElementById('r11');
+    r.innerHTML = (SHAPES[i].ok ? '<b>答对了。</b>' : '<b>正确答案是三角形。</b>') +
+      ' 3 条边、每次转 120°，3 × 120° = 360°，海龟恰好回到起点并闭合，所以是边长 110 的正三角形。';
+    r.classList.add('show');
+    window.parent.postMessage({ type: 'saveState', state: { picked: i } }, '*');
+  }
+
+  window.addEventListener('message', function(e){
+    if (e.data && e.data.type === 'restoreState' && e.data.state && typeof e.data.state.picked === 'number') {
+      chosen = null;
+      pick(e.data.state.picked, g11.querySelectorAll('.card')[e.data.state.picked]);
+    }
+  });
+})();
+</script>
+
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+<template class="page-data" data-id="14" data-name="课堂小结">
+
+
+
+
+<style>
+  body{margin:0;font-family:"PingFang SC","Microsoft YaHei",system-ui,sans-serif;background:#f4faf9;color:#12393e;}
+  .pg{min-height:100%;padding:20px 36px 20px;display:flex;flex-direction:column;}
+  .tag{display:inline-block;font-size:12px;letter-spacing:2px;color:#0d9488;font-weight:700;background:#ddf5f1;padding:4px 10px;border-radius:6px;}
+  h2{margin:9px 0 0;font-size:25px;}
+  .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:13px;}
+  .c{background:#fff;border:1px solid #dcebe9;border-radius:11px;padding:12px 13px;}
+  .c b{display:block;font-size:14px;color:#0f6b66;margin-bottom:6px;}
+  .c p{margin:0;font-size:12.5px;line-height:1.7;color:#5c7f83;}
+  .c code{font-family:Consolas,monospace;color:#0d9488;background:#eaf7f5;padding:0 3px;border-radius:3px;}
+  .band{margin-top:12px;display:flex;gap:12px;}
+  .task{flex:1.35;background:#0f3d44;color:#d7f5f0;border-radius:11px;padding:13px 16px;}
+  .task h3{margin:0 0 7px;font-size:14px;color:#5eead4;letter-spacing:.5px;}
+  .task p{margin:0;font-size:12.5px;line-height:1.75;color:#bfe9e2;}
+  .ext{flex:1;background:#fff;border:1px solid #dcebe9;border-radius:11px;padding:13px 16px;}
+  .ext h3{margin:0 0 7px;font-size:14px;color:#b45309;}
+  .ext p{margin:0;font-size:12.5px;line-height:1.75;color:#5c7f83;}
+  .ext code{font-family:Consolas,monospace;color:#0f6b66;background:#f0f7f6;padding:0 3px;border-radius:3px;}
+  .foot{margin-top:auto;padding-top:12px;display:flex;justify-content:space-between;font-size:12px;color:#8fb0b2;}
+</style>
+<div class="pg">
+  <div><span class="tag">小结</span><h2>四句话收好这节课：坐标、命令、画笔、循环</h2></div>
+  <div class="grid">
+    <div class="c"><b>01 坐标</b><p>原点在画布中心，x 右、y 上；<code>goto(x, y)</code> 直接定位，抬笔移动不留痕。</p></div>
+    <div class="c"><b>02 命令</b><p><code>forward</code> / <code>backward</code> 管移动，<code>left</code> / <code>right</code> 管朝向。heading 0° 朝右，逆时针为正。</p></div>
+    <div class="c"><b>03 画笔</b><p><code>pensize</code> 改粗细，<code>pencolor</code> 改颜色，<code>penup</code> / <code>pendown</code> 决定画不画。</p></div>
+    <div class="c"><b>04 循环</b><p>正 n 边形：重复 n 次「前进 + 转 360/n」。转角大于 90° 会出现交叉线条，如五角星的 144°。</p></div>
+  </div>
+  <div class="band">
+    <div class="task"><h3>课后任务 · 二选一</h3>
+      <p>① 在小房子案例上扩展：加一扇窗、一条烟囱，用 <code style="background:#155e56;color:#5eead4">penup</code> 换位置时不画多余连线。<br>
+         ② 用 12 片叶片 + 每次 <code style="background:#155e56;color:#5eead4">right(30)</code> 画一朵 "花"，再改 <code style="background:#155e56;color:#5eead4">pencolor</code> 换三种颜色。</p>
+    </div>
+    <div class="ext"><h3>还能怎么玩</h3>
+      <p><code>turtle.circle(r)</code> 画圆或弧，<code>speed(0)</code> 最快，<code>bgcolor()</code> 换底色，<code>fillcolor()</code> 配合 <code>begin_fill()</code> 可以填色。动手试，比看更重要。</p>
+    </div>
+  </div>
+  <div class="foot"><span>Python 语言程序设计 · 海龟绘图 turtle 入门</span><span>下一课：函数与参数化图形</span></div>
+</div>
+
+<style id="fitfix">
+  html,body{height:100%;max-height:100%;overflow:hidden;}
+  .pg{height:100%!important;min-height:0!important;box-sizing:border-box;overflow:hidden;}
+  .pg .row,.pg .grid,.pg .qs{min-height:0!important;}
+  .pg .rgt,.pg .lft,.pg .hist,.pg .goals{min-height:0;}
+  .pg pre.code{flex:1 1 auto;min-height:0;overflow:auto;}
+</style>
+
+
+
+
+</template>
+
+
+
+<script src="https://www.feixianglaoshi.com/courseware/courseware-shell.js"></script>
+
+
+
+</body>
+</html>
