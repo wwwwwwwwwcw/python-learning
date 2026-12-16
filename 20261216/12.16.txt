@@ -1,0 +1,61 @@
+# def pr(a,b,*c):
+#     print(a)
+#     print(b)
+#     print(c)
+# pr(1,2,3,4,5,6,7,8)
+#自定义一个求平均值的函数avg1，输入一堆数字，输出他们的平均值
+#sum=0#全局变量--内外都可使用
+# def avg1(*c):
+#     sum=0#局部变量--内有效
+#     global sum#局部--全局
+#     for i in c:
+#         sum=sum+i
+#     print(sum/len(c))
+# avg1(5,6,7,8,9,10)
+
+#模块六 面向对象编程
+# 棋局--1、下棋的人-行为、属性
+#    --2、棋盘--行为属性
+#    --3、判定规则
+#类 --class  行为--动词  属性-名词
+#定义一个关于人的一个类
+# class People:
+#     head=1
+#     arms=2
+#     legs=2#名词--属性
+#     def eat(self):
+#         print('人可以吃饭')
+#     def sleep(self):
+#         print('人可以睡觉')
+# p1=People()#people类的对象--拥有类的所有的属性和行为
+# print(p1.head)
+# p1.eat()
+#
+# class Cat:
+#     color='白色'
+#     name='seven'
+#     eyes='圆的'
+#     def play(self):
+#         print('猫咪在和人玩耍')
+# c1=Cat()
+# print(c1.color)
+# print(c1.eyes)
+# c1.play()
+
+#构造__init__
+#属性封装在一个init的函数里
+class People:
+    def __init__(self,name,head,arms,legs):
+        self.name=name
+        self.head=head
+        self.arms=arms
+        self.legs=legs
+    def eat(self):
+        print(self.name,'人可以吃饭')
+    def sleep(self):
+        print('人可以睡觉')
+p1=People('张三',1,2,2)
+print('p1的名字是',p1.name)
+p1.sleep()
+p2=People('李四',1,2,2)
+print('p2的名字是',p2.name,'他有',p2.legs,'条腿')
