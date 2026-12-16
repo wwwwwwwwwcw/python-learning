@@ -7,3 +7,5 @@ class Cat:
     def play(self):
         print("猫咪的颜色是%s，眼睛是%s，名字是%s" % (self.color, self.eye, self.name))
         print("猫咪在和人玩耍")
+p1 = Cat("白色", "圆", "seven")
+p1.play()
